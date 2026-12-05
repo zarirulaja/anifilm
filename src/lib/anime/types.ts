@@ -75,6 +75,8 @@ export interface EpisodeDetail {
   animeId: string;
   releaseTime?: string;
   defaultStreamingUrl: string;
+  defaultIsIframe?: boolean;
+  defaultFallbackUrl?: string;
   hasPrevEpisode: boolean;
   prevEpisodeId: string | null;
   hasNextEpisode: boolean;
@@ -110,4 +112,36 @@ export interface FavoriteItem {
   status?: string | null;
   rating?: string | null;
   createdAt: string;
+}
+
+export type ScheduleDayKey =
+  | 'senin'
+  | 'selasa'
+  | 'rabu'
+  | 'kamis'
+  | 'jumat'
+  | 'sabtu'
+  | 'minggu'
+  | 'random';
+
+export interface ScheduleAnimeItem {
+  id: string;
+  title: string;
+  poster?: string;
+  episodes?: string;
+  status?: string;
+  day: ScheduleDayKey;
+  dayLabel: string;
+}
+
+export interface ScheduleDayGroup {
+  key: ScheduleDayKey;
+  label: string;
+  animeList: ScheduleAnimeItem[];
+}
+
+export interface ScheduleResponse {
+  days: ScheduleDayGroup[];
+  source: 'otakudesu' | 'oploverz';
+  updatedAt: string;
 }

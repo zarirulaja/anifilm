@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Play, Search, Heart, History, Flame, CheckCircle, Menu, X, Film } from 'lucide-react';
+import { Play, Search, Heart, History, Flame, CheckCircle, CalendarDays, Menu, X, Film } from 'lucide-react';
 import ModeSwitcher from '@/components/ModeSwitcher';
 import { useMediaMode } from '@/context/MediaModeContext';
 
@@ -26,6 +26,7 @@ export default function Navbar() {
     { name: 'Home', href: '/', icon: Play },
     { name: mode === 'anime' ? 'Ongoing' : 'Popular Film', href: mode === 'anime' ? '/ongoing' : '/movies', icon: Flame },
     { name: mode === 'anime' ? 'Completed' : 'Series', href: mode === 'anime' ? '/completed' : '/series', icon: CheckCircle },
+    ...(mode === 'anime' ? [{ name: 'Jadwal', href: '/schedule', icon: CalendarDays }] : []),
     { name: 'Favorites', href: '/favorites', icon: Heart },
     { name: 'History', href: '/history', icon: History },
   ];
@@ -69,7 +70,7 @@ export default function Navbar() {
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                     isActive
                       ? mode === 'anime'
                         ? 'bg-red-500/15 text-red-400 border border-red-500/20'

@@ -11,7 +11,8 @@ export async function GET(
   { params }: { params: { serverId: string } }
 ) {
   try {
-    const serverId = params.serverId;
+    const queryUrl = request.nextUrl.searchParams.get('url');
+    const serverId = queryUrl || params.serverId;
     if (!serverId) {
       return NextResponse.json({ success: false, error: 'Server ID is required' }, { status: 400 });
     }
@@ -26,6 +27,7 @@ export async function GET(
         ...normalized,
         url: resolved.url,
         isIframe: resolved.isIframe,
+        fallbackUrl: resolved.fallbackUrl,
       },
     });
   } catch (error) {

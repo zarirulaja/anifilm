@@ -24,6 +24,7 @@ export default function Footer() {
             <Link href="/" className="hover:text-red-400 transition-colors">Home</Link>
             <Link href="/ongoing" className="hover:text-red-400 transition-colors">Ongoing</Link>
             <Link href="/completed" className="hover:text-red-400 transition-colors">Completed</Link>
+            <Link href="/schedule" className="hover:text-red-400 transition-colors">Jadwal</Link>
           </div>
         </div>
       </div>

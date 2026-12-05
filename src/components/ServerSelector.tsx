@@ -7,12 +7,14 @@ import { QualityGroup, ServerOption } from '@/lib/anime/types';
 interface ServerSelectorProps {
   qualities: QualityGroup[];
   selectedServerId: string | null;
+  selectedQuality?: string | null;
   onSelectServer: (server: ServerOption, quality: string) => void;
 }
 
 export default function ServerSelector({
   qualities,
   selectedServerId,
+  selectedQuality,
   onSelectServer,
 }: ServerSelectorProps) {
   if (!qualities || qualities.length === 0) {
@@ -33,17 +35,19 @@ export default function ServerSelector({
       <div className="space-y-3">
         {qualities.map((group) => (
           <div key={group.quality} className="flex flex-col sm:flex-row sm:items-center gap-2">
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 sm:w-28 shrink-0">
-              <Monitor className="w-3.5 h-3.5 text-slate-400" />
-              {group.quality || 'Standard'}
+            <span className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 text-xs font-semibold text-slate-300 sm:w-32 shrink-0">
+              <Monitor className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="truncate">{group.quality || 'Standard'}</span>
             </span>
 
             <div className="flex items-center gap-2 flex-wrap">
-              {group.servers.map((srv) => {
-                const isSelected = selectedServerId === srv.serverId;
+              {group.servers.map((srv, idx) => {
+                const isSelected =
+                  selectedServerId === srv.serverId &&
+                  (!selectedQuality || selectedQuality === group.quality);
                 return (
                   <button
-                    key={srv.serverId}
+                    key={`${group.quality}-${srv.serverId}-${idx}`}
                     onClick={() => onSelectServer(srv, group.quality)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
                       isSelected

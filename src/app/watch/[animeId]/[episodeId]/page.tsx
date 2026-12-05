@@ -10,6 +10,7 @@ import VideoPlayer from '@/components/VideoPlayer';
 import ServerSelector from '@/components/ServerSelector';
 import { EpisodeDetail, ServerOption } from '@/lib/anime/types';
 import { getWatchProgress } from '@/lib/storage/historyStorage';
+import { useToast } from '@/components/ui/Toast';
 
 export default function WatchPage({
   params,
@@ -17,13 +18,16 @@ export default function WatchPage({
   params: { animeId: string; episodeId: string };
 }) {
   const { animeId, episodeId } = params;
+  const { showToast } = useToast();
 
   const [episode, setEpisode] = useState<EpisodeDetail | null>(null);
   const [animePoster, setAnimePoster] = useState<string>('');
   const [animeTitle, setAnimeTitle] = useState<string>('');
   const [activeStreamUrl, setActiveStreamUrl] = useState<string>('');
+  const [fallbackStreamUrl, setFallbackStreamUrl] = useState<string>('');
   const [isIframeStream, setIsIframeStream] = useState<boolean>(true);
   const [selectedServerId, setSelectedServerId] = useState<string | null>(null);
+  const [selectedQuality, setSelectedQuality] = useState<string | null>(null);
   const [initialProgress, setInitialProgress] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [streamLoading, setStreamLoading] = useState(false);
@@ -55,15 +59,20 @@ export default function WatchPage({
           const epData: EpisodeDetail = json.data;
           setEpisode(epData);
           setActiveStreamUrl(epData.defaultStreamingUrl);
+          setFallbackStreamUrl(epData.defaultFallbackUrl || '');
           setIsIframeStream(
-            !epData.defaultStreamingUrl?.includes('.mp4') &&
-            !epData.defaultStreamingUrl?.includes('googlevideo.com')
+            epData.defaultIsIframe !== undefined
+              ? epData.defaultIsIframe
+              : (!epData.defaultStreamingUrl?.includes('.mp4') &&
+                !epData.defaultStreamingUrl?.includes('googlevideo.com'))
           );
-          
-          // Set default selected server ID so server selector button is highlighted
-          const firstServerId = epData.qualities?.[0]?.servers?.[0]?.serverId;
-          if (firstServerId) {
-            setSelectedServerId(firstServerId);
+
+          // Set default selected server ID & quality so selector button is highlighted
+          const firstQuality = epData.qualities?.[0];
+          const firstServer = firstQuality?.servers?.[0];
+          if (firstServer?.serverId) {
+            setSelectedServerId(firstServer.serverId);
+            setSelectedQuality(firstQuality.quality);
           }
 
           // Fetch saved progress for this episode from device storage
@@ -87,29 +96,42 @@ export default function WatchPage({
 
   const handleSelectServer = async (server: ServerOption, quality: string) => {
     setSelectedServerId(server.serverId);
+    setSelectedQuality(quality);
+    setFallbackStreamUrl('');
     if (!server.serverId) return;
 
-    if (server.serverId.startsWith('http://') || server.serverId.startsWith('https://')) {
+    if (episode && server.serverId === episode.defaultStreamingUrl) {
       setActiveStreamUrl(server.serverId);
+      setFallbackStreamUrl(episode.defaultFallbackUrl || '');
       setIsIframeStream(
-        !server.serverId.includes('.mp4') &&
-        !server.serverId.includes('googlevideo.com')
+        episode.defaultIsIframe !== undefined
+          ? episode.defaultIsIframe
+          : (!server.serverId.includes('.mp4') &&
+            !server.serverId.includes('googlevideo.com'))
       );
       return;
     }
 
+    const isHttpUrl =
+      server.serverId.startsWith('http://') || server.serverId.startsWith('https://');
+    const endpoint = isHttpUrl
+      ? `/api/anime/server/resolve?url=${encodeURIComponent(server.serverId)}`
+      : `/api/anime/server/${encodeURIComponent(server.serverId)}`;
+
     setStreamLoading(true);
     try {
-      const res = await fetch(`/api/anime/server/${encodeURIComponent(server.serverId)}`);
+      const res = await fetch(endpoint);
       const json = await res.json();
       if (json.success && json.data?.url) {
         setActiveStreamUrl(json.data.url);
+        setFallbackStreamUrl(json.data.fallbackUrl || '');
         setIsIframeStream(json.data.isIframe !== false);
       } else {
-        setError('Gagal mengambil URL video dari server yang dipilih');
+        showToast('Gagal mengambil URL video dari server yang dipilih. Coba mirror lain.', 'error');
       }
     } catch (err) {
       console.error('Server switch error:', err);
+      showToast('Koneksi server bermasalah. Silakan coba mirror lain.', 'error');
     } finally {
       setStreamLoading(false);
     }
@@ -198,6 +220,7 @@ export default function WatchPage({
 
         <VideoPlayer
           streamUrl={activeStreamUrl}
+          fallbackUrl={fallbackStreamUrl}
           isIframe={isIframeStream}
           mediaType="anime"
           animeId={animeId}
@@ -214,6 +237,7 @@ export default function WatchPage({
       <ServerSelector
         qualities={episode.qualities}
         selectedServerId={selectedServerId}
+        selectedQuality={selectedQuality}
         onSelectServer={handleSelectServer}
       />
     </div>

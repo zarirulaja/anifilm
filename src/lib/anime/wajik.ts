@@ -544,13 +544,30 @@ export async function fetchWajikServerStream(serverId: string) {
   }
 }
 
-export async function fetchWajikSchedule() {
+export async function fetchWajikSchedule(): Promise<{
+  raw: any;
+  source: 'otakudesu' | 'oploverz';
+}> {
   try {
     const res = await wajikFetch<any>('/otakudesu/schedule');
-    if (res?.statusCode === 200 && res?.data) return res;
+    if (
+      res?.statusCode === 200 &&
+      Array.isArray(res?.data?.scheduleList) &&
+      res.data.scheduleList.length > 0
+    ) {
+      return { raw: res, source: 'otakudesu' };
+    }
     throw new Error('Otakudesu schedule empty');
   } catch {
-    return await wajikFetch<any>('/oploverz/schedule');
+    const fallback = await wajikFetch<any>('/oploverz/schedule');
+    if (
+      fallback?.statusCode === 200 &&
+      Array.isArray(fallback?.data?.scheduleList) &&
+      fallback.data.scheduleList.length > 0
+    ) {
+      return { raw: fallback, source: 'oploverz' };
+    }
+    throw new Error('Schedule unavailable from all providers');
   }
 }
 

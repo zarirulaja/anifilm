@@ -7,6 +7,10 @@ import {
   Pagination,
   StreamSource,
   ServerOption,
+  ScheduleDayKey,
+  ScheduleAnimeItem,
+  ScheduleDayGroup,
+  ScheduleResponse,
 } from './types';
 
 export function normalizeAnimeSummary(item: any): AnimeSummary {
@@ -221,15 +225,25 @@ function getTmdbId(slug: string): string {
   return '37854';
 }
 
+function decodeHtmlEntities(value: string): string {
+  if (!value) return '';
+  return value
+    .replace(/&amp;/gi, '&')
+    .replace(/&#0*38;/g, '&')
+    .replace(/&#x0*26;/gi, '&')
+    .trim();
+}
+
 function convertToEmbedUrl(url: string): string {
-  if (!url) return url;
-  if (url.includes('filedon.co/view/') || url.includes('filedon.co/f/')) {
-    return url.replace(/\/view\/|\/f\//, '/embed/');
+  const clean = decodeHtmlEntities(url);
+  if (!clean) return clean;
+  if (clean.includes('filedon.co/view/') || clean.includes('filedon.co/f/')) {
+    return clean.replace(/\/view\/|\/f\//, '/embed/');
   }
-  if (url.includes('vikingfile.com/f/') || url.includes('vik1ngfile.site/f/')) {
-    return url.replace(/\/f\//, '/e/');
+  if (clean.includes('vikingfile.com/f/') || clean.includes('vik1ngfile.site/f/')) {
+    return clean.replace(/\/f\//, '/e/');
   }
-  return url;
+  return clean;
 }
 
 export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDetail {
@@ -243,23 +257,24 @@ export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDeta
   const qualityMap = new Map<string, { quality: string; servers: ServerOption[] }>();
 
   const formatQualityLabel = (rawQ: string): string => {
-    let q = (rawQ || '').replace(/Mirror/i, '').trim();
+    const q = (rawQ || '').replace(/Mirror/i, '').trim();
     if (q === '1080p') return '1080p Full HD';
     if (q === '720p') return '720p HD';
     if (q === '480p') return '480p SD';
     if (q === '360p') return '360p Low Data';
-    return q || '720p HD';
+    return q || 'Standard';
   };
 
   // 1. Process serverContainer.qualityList (Otakudesu style)
   if (Array.isArray(qualityListRaw) && qualityListRaw.length > 0) {
     qualityListRaw.forEach((qGroup: any) => {
-      const qLabel = formatQualityLabel(qGroup?.title || '');
+      if (!qGroup?.title || !String(qGroup.title).trim()) return;
+      const qLabel = formatQualityLabel(qGroup.title);
       const existing = qualityMap.get(qLabel) || { quality: qLabel, servers: [] };
 
       (qGroup?.serverList || []).forEach((srv: any, idx: number) => {
         const srvTitle = srv?.title || `Server ${idx + 1}`;
-        const rawSrvId = srv?.serverId || srv?.url || defaultStream;
+        const rawSrvId = srv?.serverId || srv?.url || '';
         const srvId = convertToEmbedUrl(rawSrvId);
         if (srvId && !existing.servers.some((s) => s.serverId === srvId)) {
           existing.servers.push({
@@ -276,19 +291,20 @@ export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDeta
   }
 
   // 2. Process d.download (Oploverz style)
-  if (Array.isArray(d?.download) && d.download.length > 0) {
+  if (Array.isArray(d?.download) && d.download.length > 0 && qualityMap.size === 0) {
     d.download.forEach((downloadGroup: any) => {
       const formatTitle = (downloadGroup?.title || '').toUpperCase();
       if (Array.isArray(downloadGroup?.qualityList)) {
         downloadGroup.qualityList.forEach((qGroup: any) => {
+          if (!qGroup?.title || !String(qGroup.title).trim()) return;
           if (!Array.isArray(qGroup?.urlList) || qGroup.urlList.length === 0) return;
 
-          const qLabel = formatQualityLabel(qGroup?.title || '');
+          const qLabel = formatQualityLabel(qGroup.title);
           const existing = qualityMap.get(qLabel) || { quality: qLabel, servers: [] };
 
           qGroup.urlList.forEach((srv: any) => {
             const srvTitle = srv?.title || 'Mirror';
-            const rawSrvId = srv?.url || defaultStream;
+            const rawSrvId = srv?.url || '';
             const srvId = convertToEmbedUrl(rawSrvId);
             if (srvId && !existing.servers.some((s) => s.serverId === srvId)) {
               existing.servers.push({
@@ -306,26 +322,92 @@ export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDeta
     });
   }
 
-  // Ensure defaultStream is included as Primary Stream for each quality group
-  if (defaultStream) {
-    const defaultQualities = ['1080p Full HD', '720p HD', '480p SD', '360p Low Data'];
-    defaultQualities.forEach((qLabel) => {
-      if (!qualityMap.has(qLabel)) {
-        qualityMap.set(qLabel, {
-          quality: qLabel,
-          servers: [{ title: 'Server Utama (Akira Player)', serverId: defaultStream }],
+  // 2.5 Extract streamable Mp4 1080p mirrors (Pdrain, Filedon, Mega) from download links
+  const streamable1080pHostRank = (title: string, url: string): number | null => {
+    const t = (title || '').toLowerCase();
+    const u = (url || '').toLowerCase();
+    if (t.includes('pdrain') || t.includes('pixeldrain') || u.includes('pixeldrain')) return 1;
+    if (t.includes('filedon') || u.includes('filedon')) return 2;
+    if (t.includes('mega') || u.includes('mega.nz')) return 3;
+    return null;
+  };
+
+  const rawMp41080Urls: { title: string; url: string; rank: number }[] = [];
+  if (Array.isArray(d?.download?.qualityList)) {
+    // Otakudesu style: d.download = { qualityList: [{ title: "Mp4 1080p", urlList: [...] }] }
+    d.download.qualityList.forEach((qGroup: any) => {
+      const qTitle = String(qGroup?.title || '');
+      if (/mp4/i.test(qTitle) && /1080p/i.test(qTitle) && !/mkv/i.test(qTitle)) {
+        (qGroup?.urlList || []).forEach((srv: any) => {
+          const srvUrl = convertToEmbedUrl(srv?.url || '');
+          const srvTitle = String(srv?.title || '').trim();
+          const rank = streamable1080pHostRank(srvTitle, srvUrl);
+          if (srvUrl && rank !== null) {
+            rawMp4108UrlsOrPush(rawMp41080Urls, srvTitle, srvUrl, rank);
+          }
         });
-      } else {
-        const group = qualityMap.get(qLabel)!;
-        if (!group.servers.some((s) => s.serverId === defaultStream)) {
-          group.servers.unshift({ title: 'Server Utama (Akira Player)', serverId: defaultStream });
-        }
       }
+    });
+  } else if (Array.isArray(d?.download)) {
+    // Oploverz style: d.download = [{ title: "mp4", qualityList: [{ title: "1080p", urlList: [...] }] }]
+    d.download.forEach((downloadGroup: any) => {
+      const fmt = String(downloadGroup?.title || '');
+      if (!/mp4/i.test(fmt) || /mkv/i.test(fmt)) return;
+      (downloadGroup?.qualityList || []).forEach((qGroup: any) => {
+        const qTitle = String(qGroup?.title || '');
+        if (!/1080p/i.test(qTitle)) return;
+        (qGroup?.urlList || []).forEach((srv: any) => {
+          const srvUrl = convertToEmbedUrl(srv?.url || '');
+          const srvTitle = String(srv?.title || '').trim();
+          const rank = streamable1080pHostRank(srvTitle, srvUrl);
+          if (srvUrl && rank !== null) {
+            rawMp4108UrlsOrPush(rawMp41080Urls, srvTitle, srvUrl, rank);
+          }
+        });
+      });
     });
   }
 
-  // Sort qualities in descending order: 1080p, 720p, 480p, 360p
-  const qualityOrder = ['1080p Full HD', '720p HD', '480p SD', '360p Low Data'];
+  function rawMp4108UrlsOrPush(
+    list: { title: string; url: string; rank: number }[],
+    title: string,
+    url: string,
+    rank: number
+  ) {
+    if (!list.some((item) => item.url === url)) {
+      list.push({ title, url, rank });
+    }
+  }
+
+  if (rawMp41080Urls.length > 0) {
+    rawMp41080Urls.sort((a, b) => a.rank - b.rank);
+    const existing1080 = qualityMap.get('1080p Full HD') || {
+      quality: '1080p Full HD',
+      servers: [],
+    };
+    rawMp41080Urls.forEach((item) => {
+      if (!existing1080.servers.some((s) => s.serverId === item.url)) {
+        existing1080.servers.push({
+          title: `Server ${existing1080.servers.length + 1} (${item.title || '1080p'})`,
+          serverId: item.url,
+        });
+      }
+    });
+    if (existing1080.servers.length > 0) {
+      qualityMap.set('1080p Full HD', existing1080);
+    }
+  }
+
+  // Place defaultStream once in a dedicated Default row (never inject into fake resolutions)
+  if (defaultStream) {
+    qualityMap.set('Default', {
+      quality: 'Default',
+      servers: [{ title: 'Server Utama (Default)', serverId: defaultStream }],
+    });
+  }
+
+  // Sort qualities: Default first, then descending 1080p -> 720p -> 480p -> 360p
+  const qualityOrder = ['Default', '1080p Full HD', '720p HD', '480p SD', '360p Low Data'];
   const qualities: QualityGroup[] = Array.from(qualityMap.values()).sort((a, b) => {
     const idxA = qualityOrder.indexOf(a.quality);
     const idxB = qualityOrder.indexOf(b.quality);
@@ -351,10 +433,226 @@ export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDeta
 }
 
 export function normalizeServerStream(raw: any, serverId: string): StreamSource {
-  const streamUrl = raw?.data?.details?.url || raw?.data?.url || serverId || '';
+  const rawUrl = raw?.data?.details?.url || raw?.data?.url || serverId || '';
+  const streamUrl = decodeHtmlEntities(String(rawUrl));
   return {
     url: streamUrl,
     isIframe: true,
     serverId,
+  };
+}
+
+export interface SchedulePosterEnrichment {
+  poster?: string;
+  episodes?: string;
+  status?: string;
+}
+
+const SCHEDULE_DAY_CONFIG: { key: ScheduleDayKey; label: string }[] = [
+  { key: 'senin', label: 'Senin' },
+  { key: 'selasa', label: 'Selasa' },
+  { key: 'rabu', label: 'Rabu' },
+  { key: 'kamis', label: 'Kamis' },
+  { key: 'jumat', label: 'Jumat' },
+  { key: 'sabtu', label: 'Sabtu' },
+  { key: 'minggu', label: 'Minggu' },
+];
+
+const DAY_LABEL_MAP: Record<string, ScheduleDayKey> = {
+  senin: 'senin',
+  monday: 'senin',
+  selasa: 'selasa',
+  tuesday: 'selasa',
+  rabu: 'rabu',
+  wednesday: 'rabu',
+  kamis: 'kamis',
+  thursday: 'kamis',
+  jumat: 'jumat',
+  "jum'at": 'jumat',
+  'jum’at': 'jumat',
+  friday: 'jumat',
+  sabtu: 'sabtu',
+  saturday: 'sabtu',
+  minggu: 'minggu',
+  ahad: 'minggu',
+  sunday: 'minggu',
+};
+
+export function mapDayLabelToKey(rawDay: string): ScheduleDayKey {
+  const normalized = (rawDay || '').toLowerCase().trim();
+  if (DAY_LABEL_MAP[normalized]) return DAY_LABEL_MAP[normalized];
+  for (const [token, key] of Object.entries(DAY_LABEL_MAP)) {
+    if (normalized.includes(token)) return key;
+  }
+  return 'random';
+}
+
+function cleanScheduleSlug(slug: string): string {
+  return (slug || '')
+    .replace(/-subtitle-indonesia.*/gi, '')
+    .replace(/-(sub|dub)-indo.*/gi, '')
+    .replace(/-(ep|episode|op)[-_]?\d+.*/gi, '')
+    .trim();
+}
+
+function normalizeScheduleTitleKey(title: string): string {
+  return (title || '')
+    .toLowerCase()
+    .replace(/\s+subtitle\s+indonesia.*$/i, '')
+    .replace(/\s+sub\s+indo.*$/i, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function extractRealPoster(rawPoster: unknown): string | undefined {
+  if (typeof rawPoster !== 'string') return undefined;
+  const trimmed = rawPoster.trim();
+  if (
+    !trimmed ||
+    trimmed.includes('undefined') ||
+    trimmed.includes('unsplash.com') ||
+    trimmed.includes('placeholder')
+  ) {
+    return undefined;
+  }
+  return trimmed.replace(/^http:\/\//i, 'https://');
+}
+
+function extractScheduleAnimeId(item: any, cleanTitle: string): string {
+  let rawId = item?.animeId || item?.slug || '';
+  if (!rawId || rawId.includes('-episode-') || rawId.includes('-ep-')) {
+    const urlStr = item?.href || item?.otakudesuUrl || '';
+    if (typeof urlStr === 'string' && urlStr.trim()) {
+      const parts = urlStr.replace(/\/$/, '').split('/').filter(Boolean);
+      const lastPart = parts[parts.length - 1] || '';
+      if (lastPart) rawId = lastPart;
+    }
+  }
+  if (!rawId && cleanTitle) {
+    rawId = cleanTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  }
+  return String(rawId || 'anime-item');
+}
+
+export function buildOngoingPosterMap(
+  ongoingResponses: any[]
+): Map<string, SchedulePosterEnrichment> {
+  const map = new Map<string, SchedulePosterEnrichment>();
+
+  for (const res of ongoingResponses) {
+    const list = Array.isArray(res?.data?.animeList)
+      ? res.data.animeList
+      : Array.isArray(res?.data)
+      ? res.data
+      : [];
+
+    for (const item of list) {
+      const poster = extractRealPoster(item?.poster);
+      const rawEp = item?.episodes ?? item?.episode ?? item?.latestEpisode;
+      const episodes = rawEp !== undefined && rawEp !== null && String(rawEp).trim()
+        ? String(rawEp).trim()
+        : undefined;
+      const status = item?.status ? String(item.status).replace('Status :', '').trim() : undefined;
+
+      if (!poster && !episodes) continue;
+
+      const entry: SchedulePosterEnrichment = { poster, episodes, status };
+      const rawSlug = String(item?.animeId || item?.slug || '').trim().toLowerCase();
+      const cleanedSlug = cleanScheduleSlug(rawSlug).toLowerCase();
+      const titleKey = normalizeScheduleTitleKey(item?.title || item?.name || '');
+
+      if (rawSlug && !map.has(rawSlug)) map.set(rawSlug, entry);
+      if (cleanedSlug && !map.has(cleanedSlug)) map.set(cleanedSlug, entry);
+      if (titleKey && !map.has(titleKey)) map.set(titleKey, entry);
+    }
+  }
+
+  return map;
+}
+
+export function normalizeScheduleResponse(
+  raw: any,
+  source: 'otakudesu' | 'oploverz',
+  posterMap?: Map<string, SchedulePosterEnrichment>
+): ScheduleResponse {
+  const rawGroups = Array.isArray(raw?.data?.scheduleList) ? raw.data.scheduleList : [];
+
+  const buckets = new Map<ScheduleDayKey, ScheduleAnimeItem[]>();
+  const labelMap = new Map<ScheduleDayKey, string>();
+
+  for (const cfg of SCHEDULE_DAY_CONFIG) {
+    buckets.set(cfg.key, []);
+    labelMap.set(cfg.key, cfg.label);
+  }
+  buckets.set('random', []);
+  labelMap.set('random', 'Random');
+
+  for (const group of rawGroups) {
+    const rawDayLabel = String(group?.title || group?.day || '');
+    const dayKey = mapDayLabelToKey(rawDayLabel);
+    const dayLabel = labelMap.get(dayKey) || 'Random';
+    const targetList = buckets.get(dayKey)!;
+    const seenIds = new Set(targetList.map((a) => a.id.toLowerCase()));
+
+    const rawAnimeList = Array.isArray(group?.animeList) ? group.animeList : [];
+    for (const item of rawAnimeList) {
+      const cleanTitle = String(item?.title || item?.name || 'Untitled Anime')
+        .replace(/\s+Subtitle\s+Indonesia.*$/i, '')
+        .replace(/\s+Sub\s+Indo.*$/i, '')
+        .trim() || 'Untitled Anime';
+
+      const id = extractScheduleAnimeId(item, cleanTitle);
+      const idLower = id.toLowerCase();
+      if (seenIds.has(idLower)) continue;
+      seenIds.add(idLower);
+
+      const enrichment =
+        posterMap?.get(idLower) ||
+        posterMap?.get(cleanScheduleSlug(idLower)) ||
+        posterMap?.get(normalizeScheduleTitleKey(cleanTitle));
+
+      const poster = extractRealPoster(item?.poster) || enrichment?.poster;
+      const rawEp = item?.episode ?? item?.episodes;
+      const episodes =
+        rawEp !== undefined && rawEp !== null && String(rawEp).trim()
+          ? String(rawEp).trim()
+          : enrichment?.episodes;
+      const status = item?.status
+        ? String(item.status).replace('Status :', '').trim()
+        : enrichment?.status;
+
+      targetList.push({
+        id,
+        title: cleanTitle,
+        poster,
+        episodes,
+        status,
+        day: dayKey,
+        dayLabel,
+      });
+    }
+  }
+
+  const days: ScheduleDayGroup[] = SCHEDULE_DAY_CONFIG.map((cfg) => ({
+    key: cfg.key,
+    label: cfg.label,
+    animeList: buckets.get(cfg.key) || [],
+  }));
+
+  const randomList = buckets.get('random') || [];
+  if (randomList.length > 0) {
+    days.push({
+      key: 'random',
+      label: 'Random',
+      animeList: randomList,
+    });
+  }
+
+  return {
+    days,
+    source,
+    updatedAt: new Date().toISOString(),
   };
 }
