@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { CheckCircle, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import AnimeCard from '@/components/AnimeCard';
 import AnimeCardSkeleton from '@/components/AnimeCardSkeleton';
 import { AnimeSummary, Pagination } from '@/lib/anime/types';
@@ -28,11 +28,11 @@ function CompletedContent() {
           setAnimeList(json.data.animeList || []);
           setPagination(json.data.pagination);
         } else {
-          setError(json.error || 'Gagal memuat data completed anime');
+          setError(json.error || 'Gagal memuat data anime tamat');
         }
       } catch (err) {
         console.error('Completed page error:', err);
-        setError('Gagal menghubungkan ke Wajik API.');
+        setError('Gagal terhubung ke layanan anime');
       } finally {
         setLoading(false);
       }
@@ -48,59 +48,52 @@ function CompletedContent() {
 
   return (
     <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-6">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white flex items-center gap-2">
-            <CheckCircle className="w-6 h-6 text-emerald-500" />
-            <span>Anime Tamat (Completed)</span>
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Kumpulan serial anime yang telah tuntas penayangannya.
-          </p>
-        </div>
+      <div className="border-b border-white/[0.08] pb-6 space-y-1">
+        <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#EDEDEC]">
+          Anime tamat
+        </h1>
+        <p className="text-sm text-[#A1A1A6]">
+          Kumpulan serial anime yang telah selesai tayang
+        </p>
       </div>
 
-      {/* Error Banner */}
       {error && (
-        <div className="p-4 rounded-2xl bg-red-950/80 border border-red-500/40 text-red-200 flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+        <div className="p-4 rounded-xl bg-[#19191B] border border-white/[0.1] border-l-[3px] border-l-[#E5484D] text-[#EDEDEC] flex items-center gap-3">
+          <AlertCircle className="w-4 h-4 text-[#E5484D] shrink-0" strokeWidth={1.5} />
           <p className="text-sm">{error}</p>
         </div>
       )}
 
-      {/* Anime Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
         {loading
           ? Array.from({ length: 18 }).map((_, i) => <AnimeCardSkeleton key={i} />)
-          : animeList.map((anime) => (
-              <AnimeCard key={anime.id} anime={anime} />
-            ))}
+          : animeList.map((anime) => <AnimeCard key={anime.id} anime={anime} />)}
       </div>
 
-      {/* Pagination Navigation */}
       {pagination && (
-        <div className="flex items-center justify-center gap-3 pt-8">
+        <div className="flex items-center justify-center gap-3 pt-4">
           <button
+            type="button"
             disabled={!pagination.hasPrevPage || loading}
             onClick={() => handlePageChange(pagination.currentPage - 1)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40 border border-slate-800 transition-colors"
+            className="flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#19191B] text-xs font-medium text-[#EDEDEC] hover:bg-[#232325] disabled:opacity-40 border border-white/[0.08] transition-colors duration-150"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
             <span>Sebelumnya</span>
           </button>
 
-          <span className="px-4 py-2 rounded-xl bg-slate-950 text-xs font-bold text-slate-400 border border-slate-800">
+          <span className="h-9 px-4 flex items-center rounded-lg bg-[#0E0E10] font-mono text-xs tabular-nums text-[#85858B] border border-white/[0.08]">
             Halaman {pagination.currentPage} / {pagination.totalPages}
           </span>
 
           <button
+            type="button"
             disabled={!pagination.hasNextPage || loading}
             onClick={() => handlePageChange(pagination.currentPage + 1)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-sm font-semibold text-slate-300 hover:bg-slate-800 disabled:opacity-40 border border-slate-800 transition-colors"
+            className="flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#19191B] text-xs font-medium text-[#EDEDEC] hover:bg-[#232325] disabled:opacity-40 border border-white/[0.08] transition-colors duration-150"
           >
             <span>Selanjutnya</span>
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
       )}
@@ -110,13 +103,15 @@ function CompletedContent() {
 
 export default function CompletedPage() {
   return (
-    <Suspense fallback={
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-        {Array.from({ length: 18 }).map((_, i) => (
-          <AnimeCardSkeleton key={i} />
-        ))}
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+          {Array.from({ length: 18 }).map((_, i) => (
+            <AnimeCardSkeleton key={i} />
+          ))}
+        </div>
+      }
+    >
       <CompletedContent />
     </Suspense>
   );

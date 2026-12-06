@@ -2,12 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Flame, CheckCircle, Clock, ChevronRight, AlertCircle, Film, Star } from 'lucide-react';
+import { ChevronRight, AlertCircle } from 'lucide-react';
 import HeroBanner from '@/components/HeroBanner';
 import AnimeCard from '@/components/AnimeCard';
-import MovieCard from '@/components/MovieCard';
 import AnimeCardSkeleton from '@/components/AnimeCardSkeleton';
 import ContinueWatchingCard from '@/components/ContinueWatchingCard';
+import MovieHeroCarousel from '@/components/MovieHeroCarousel';
+import MovieRow from '@/components/MovieRow';
 import { AnimeSummary, WatchProgressItem } from '@/lib/anime/types';
 import { MovieSummary } from '@/lib/movie/types';
 import { useMediaMode } from '@/context/MediaModeContext';
@@ -21,7 +22,10 @@ export default function HomePage() {
   const [completedList, setCompletedList] = useState<AnimeSummary[]>([]);
 
   // Movie state
+  const [trendingMovies, setTrendingMovies] = useState<MovieSummary[]>([]);
+  const [nowPlayingMovies, setNowPlayingMovies] = useState<MovieSummary[]>([]);
   const [popularMovies, setPopularMovies] = useState<MovieSummary[]>([]);
+  const [topRatedMovies, setTopRatedMovies] = useState<MovieSummary[]>([]);
   const [popularSeries, setPopularSeries] = useState<MovieSummary[]>([]);
 
   // History & loading state
@@ -46,27 +50,29 @@ export default function HomePage() {
             setOngoingList(homeData.data.ongoing || homeData.data.ongoingAnime || []);
             setCompletedList(homeData.data.completed || homeData.data.completedAnime || []);
           } else {
-            setError(homeData.error || 'Gagal memuat data dari Wajik API');
+            setError(homeData.error || 'Gagal memuat data anime');
           }
         } else {
           const movieRes = await fetch('/api/movie/home');
           const movieData = await movieRes.json();
           if (movieData.success && movieData.data) {
+            setTrendingMovies(movieData.data.trending || []);
+            setNowPlayingMovies(movieData.data.nowPlaying || []);
             setPopularMovies(movieData.data.popularMovies || []);
+            setTopRatedMovies(movieData.data.topRatedMovies || []);
             setPopularSeries(movieData.data.popularSeries || []);
           } else {
-            setError(movieData.error || 'Gagal memuat data dari LK21 API');
+            setError(movieData.error || 'Gagal memuat data film dan series');
           }
         }
 
-        // Fetch watch history from device storage
         refreshHistory();
       } catch (err) {
         console.error('Home Page load error:', err);
         setError(
           mode === 'anime'
-            ? 'Layanan Anime sedang tidak tersedia. Pastikan Wajik API berjalan di http://localhost:3001'
-            : 'Layanan Film sedang tidak tersedia. Pastikan LK21 API berjalan di http://localhost:3002'
+            ? 'Layanan anime sedang tidak tersedia'
+            : 'Layanan film dan series sedang tidak tersedia'
         );
       } finally {
         setLoading(false);
@@ -75,48 +81,43 @@ export default function HomePage() {
 
     loadData();
 
-    // Listen to local watch history updates
     const handleHistoryUpdate = () => refreshHistory();
     window.addEventListener('watch-history-updated', handleHistoryUpdate);
     return () => window.removeEventListener('watch-history-updated', handleHistoryUpdate);
   }, [mode]);
 
   const heroAnime = ongoingList.length > 0 ? ongoingList[0] : null;
-  const heroMovie = popularMovies.length > 0 ? popularMovies[0] : null;
+  const movieHeroItems = trendingMovies.length > 0 ? trendingMovies : popularMovies;
 
   return (
     <div className="space-y-12">
-      {/* Error Alert Banner */}
       {error && (
-        <div className="p-4 rounded-2xl bg-red-950/80 border border-red-500/40 text-red-200 flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
-          <p className="text-sm font-medium">{error}</p>
+        <div className="p-4 rounded-xl bg-[#19191B] border border-white/[0.1] border-l-[3px] border-l-[#E5484D] text-[#EDEDEC] flex items-center gap-3">
+          <AlertCircle className="w-4 h-4 text-[#E5484D] shrink-0" strokeWidth={1.5} />
+          <p className="text-sm">{error}</p>
         </div>
       )}
 
-      {/* Mode Anime Layout */}
       {mode === 'anime' ? (
         <>
           {loading ? (
-            <div className="w-full h-80 rounded-3xl skeleton" />
+            <div className="w-full h-80 rounded-2xl skeleton" />
           ) : heroAnime ? (
             <HeroBanner anime={heroAnime} />
           ) : null}
 
-          {/* Continue Watching Section */}
           {continueWatchingList.length > 0 && (
             <section className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-red-500" />
-                  <span>Lanjutkan Menonton Anime</span>
+                <h2 className="text-xl font-medium text-[#EDEDEC] tracking-[-0.01em]">
+                  Lanjutkan menonton
                 </h2>
                 <Link
                   href="/history"
-                  className="text-xs font-semibold text-slate-400 hover:text-red-400 flex items-center gap-1 transition-colors"
+                  className="text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDEC] flex items-center gap-1 transition-colors duration-150"
                 >
-                  <span>Lihat Semua Riwayat</span>
-                  <ChevronRight className="w-4 h-4" />
+                  <span>Lihat semua</span>
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
                 </Link>
               </div>
 
@@ -128,19 +129,17 @@ export default function HomePage() {
             </section>
           )}
 
-          {/* Ongoing Anime Section */}
-          <section className="space-y-6">
+          <section className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <Flame className="w-5 h-5 text-amber-500" />
-                <span>Anime Ongoing Terbaru</span>
+              <h2 className="text-xl font-medium text-[#EDEDEC] tracking-[-0.01em]">
+                Anime ongoing
               </h2>
               <Link
                 href="/ongoing"
-                className="text-xs font-semibold text-slate-400 hover:text-red-400 flex items-center gap-1 transition-colors"
+                className="text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDEC] flex items-center gap-1 transition-colors duration-150"
               >
-                <span>Lihat Semua Ongoing</span>
-                <ChevronRight className="w-4 h-4" />
+                <span>Lihat semua</span>
+                <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
               </Link>
             </div>
 
@@ -153,20 +152,18 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* Latest Completed Anime Section */}
           {completedList.length > 0 && (
-            <section className="space-y-6">
+            <section className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-emerald-500" />
-                  <span>Anime Tamat (Completed)</span>
+                <h2 className="text-xl font-medium text-[#EDEDEC] tracking-[-0.01em]">
+                  Anime tamat
                 </h2>
                 <Link
                   href="/completed"
-                  className="text-xs font-semibold text-slate-400 hover:text-red-400 flex items-center gap-1 transition-colors"
+                  className="text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDEC] flex items-center gap-1 transition-colors duration-150"
                 >
-                  <span>Lihat Semua Completed</span>
-                  <ChevronRight className="w-4 h-4" />
+                  <span>Lihat semua</span>
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
                 </Link>
               </div>
 
@@ -181,101 +178,73 @@ export default function HomePage() {
           )}
         </>
       ) : (
-        /* Mode Film / Series Layout */
         <>
           {loading ? (
-            <div className="w-full h-80 rounded-3xl skeleton" />
-          ) : heroMovie ? (
-            <div className="relative w-full rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 shadow-2xl mb-12">
-              <div className="absolute inset-0 z-0">
-                <img
-                  src={heroMovie.poster}
-                  alt={heroMovie.title}
-                  className="w-full h-full object-cover filter blur-xl opacity-30 scale-110"
-                />
-                <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/80 to-transparent" />
-              </div>
+            <div className="w-full h-[400px] sm:h-[460px] rounded-2xl skeleton" />
+          ) : (
+            <MovieHeroCarousel items={movieHeroItems} />
+          )}
 
-              <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 p-6 sm:p-10 items-center">
-                <div className="md:col-span-8 space-y-4">
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white shadow-md">
-                      <Film className="w-3.5 h-3.5" />
-                      FEATURED MOVIE
-                    </span>
-                    {heroMovie.rating && (
-                      <span className="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-slate-950 shadow-md">
-                        <Star className="w-3.5 h-3.5 fill-slate-950" />
-                        Rating: {heroMovie.rating}
-                      </span>
-                    )}
-                  </div>
-
-                  <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
-                    {heroMovie.title}
-                  </h1>
-
-                  <p className="text-sm text-slate-300 line-clamp-2 max-w-2xl">
-                    Tonton film bioskop terbaru dengan subtitle Indonesia kualitas HD di LayarKaca21.
-                  </p>
-
-                  <div className="pt-2">
-                    <Link
-                      href={`/movie/${heroMovie.id}`}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition-all"
-                    >
-                      <Film className="w-4 h-4" />
-                      <span>Tonton Film</span>
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="hidden md:block md:col-span-4 justify-self-end">
-                  <div className="relative aspect-[3/4] w-48 rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60 rotate-2">
-                    <img src={heroMovie.poster} alt={heroMovie.title} className="w-full h-full object-cover" />
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-
-          {/* Popular Movies Section */}
-          <section className="space-y-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                <Film className="w-5 h-5 text-indigo-500" />
-                <span>Film Populer (LayarKaca21)</span>
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-              {loading
-                ? Array.from({ length: 12 }).map((_, i) => <AnimeCardSkeleton key={i} />)
-                : popularMovies.slice(0, 12).map((movie) => (
-                    <MovieCard key={movie.id} movie={movie} />
-                  ))}
-            </div>
-          </section>
-
-          {/* Popular Series Section */}
-          {popularSeries.length > 0 && (
-            <section className="space-y-6">
+          {continueWatchingList.length > 0 && (
+            <section className="space-y-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Flame className="w-5 h-5 text-violet-500" />
-                  <span>Series & Drama Populer (NontonDrama)</span>
+                <h2 className="text-xl font-medium text-[#EDEDEC] tracking-[-0.01em]">
+                  Lanjutkan menonton
                 </h2>
+                <Link
+                  href="/history"
+                  className="text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDEC] flex items-center gap-1 transition-colors duration-150"
+                >
+                  <span>Lihat semua</span>
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+                </Link>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                {loading
-                  ? Array.from({ length: 6 }).map((_, i) => <AnimeCardSkeleton key={i} />)
-                  : popularSeries.slice(0, 6).map((movie) => (
-                      <MovieCard key={movie.id} movie={movie} />
-                    ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                {continueWatchingList.map((item) => (
+                  <ContinueWatchingCard key={item.id} item={item} />
+                ))}
               </div>
             </section>
           )}
+
+          <MovieRow
+            title="Trending minggu ini"
+            items={trendingMovies}
+            loading={loading}
+          />
+
+          <MovieRow
+            title="Tayang di bioskop"
+            items={nowPlayingMovies}
+            loading={loading}
+            viewAllHref="/movies?category=now_playing"
+            viewAllLabel="Lihat semua"
+          />
+
+          <MovieRow
+            title="Film populer"
+            items={popularMovies}
+            loading={loading}
+            viewAllHref="/movies"
+            viewAllLabel="Semua film"
+          />
+
+          <MovieRow
+            title="Series dan drama"
+            items={popularSeries}
+            loading={loading}
+            viewAllHref="/series"
+            viewAllLabel="Semua series"
+          />
+
+          <MovieRow
+            title="Rating tertinggi"
+            items={topRatedMovies}
+            loading={loading}
+            viewAllHref="/movies?category=top_rated"
+            viewAllLabel="Lihat semua"
+          />
         </>
       )}
     </div>

@@ -7,7 +7,11 @@ import { WatchProgressItem } from '@/lib/anime/types';
 import { formatDuration, formatRelativeTime } from '@/lib/utils/time';
 import { useToast } from '@/components/ui/Toast';
 import { useMediaMode } from '@/context/MediaModeContext';
-import { getWatchHistory, removeWatchHistoryItem, clearWatchHistory } from '@/lib/storage/historyStorage';
+import {
+  getWatchHistory,
+  removeWatchHistoryItem,
+  clearWatchHistory,
+} from '@/lib/storage/historyStorage';
 
 export default function WatchHistoryPage() {
   const { mode } = useMediaMode();
@@ -39,7 +43,7 @@ export default function WatchHistoryPage() {
     try {
       removeWatchHistoryItem(id);
       setHistoryList((prev) => prev.filter((item) => item.id !== id));
-      showToast('Item riwayat berhasil dihapus dari perangkat ini', 'info');
+      showToast('Item riwayat dihapus dari perangkat ini', 'info');
     } catch (err) {
       console.error('Remove history error:', err);
       showToast('Gagal menghapus item riwayat', 'error');
@@ -51,7 +55,7 @@ export default function WatchHistoryPage() {
       clearWatchHistory(mode);
       setHistoryList([]);
       setShowClearModal(false);
-      showToast('Seluruh riwayat tontonan pada perangkat ini telah dibersihkan', 'info');
+      showToast('Seluruh riwayat tontonan telah dibersihkan', 'info');
     } catch (err) {
       console.error('Clear history error:', err);
       showToast('Gagal membersihkan riwayat', 'error');
@@ -60,24 +64,24 @@ export default function WatchHistoryPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-6">
-        <div>
-          <h1 className="text-2xl font-extrabold text-white flex items-center gap-2.5">
-            <History className={`w-6 h-6 ${mode === 'anime' ? 'text-red-500' : 'text-indigo-400'}`} />
-            <span>Riwayat Tontonan ({mode === 'anime' ? 'Anime' : 'Film & Series'})</span>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/[0.08] pb-6">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#EDEDEC]">
+            Riwayat tontonan
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Daftar tayangan {mode === 'anime' ? 'anime' : 'film'} yang pernah kamu tonton.
+          <p className="text-sm text-[#A1A1A6]">
+            Daftar tayangan {mode === 'anime' ? 'anime' : 'film dan series'} yang pernah diputar di perangkat ini
           </p>
         </div>
 
         {historyList.length > 0 && (
           <button
+            type="button"
             onClick={() => setShowClearModal(true)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-red-950/80 hover:bg-red-900 text-red-300 text-xs font-bold border border-red-800/50 transition-colors self-start sm:self-auto"
+            className="inline-flex items-center gap-2 h-9 px-3 rounded-lg bg-[#232325] hover:bg-[#2B2B2F] text-[#A1A1A6] hover:text-[#EDEDEC] text-xs font-medium border border-white/[0.08] transition-colors duration-150 self-start sm:self-auto"
           >
-            <Trash2 className="w-4 h-4" />
-            <span>Bersihkan Riwayat</span>
+            <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+            <span>Bersihkan riwayat</span>
           </button>
         )}
       </div>
@@ -85,91 +89,104 @@ export default function WatchHistoryPage() {
       {loading ? (
         <div className="space-y-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-24 w-full rounded-2xl skeleton" />
+            <div key={i} className="h-24 w-full rounded-xl skeleton" />
           ))}
         </div>
       ) : historyList.length === 0 ? (
-        <div className="flex flex-col items-center justify-center p-12 bg-slate-900/40 rounded-3xl border border-slate-800 text-center gap-3">
-          <History className="w-12 h-12 text-slate-700" />
-          <h3 className="text-base font-bold text-slate-300">
+        <div className="py-16 px-6 rounded-xl bg-[#19191B] border border-white/[0.08] text-center space-y-3">
+          <History className="w-6 h-6 text-[#85858B] mx-auto" strokeWidth={1.5} />
+          <h2 className="text-base font-medium text-[#EDEDEC]">
             Belum ada riwayat tontonan {mode === 'anime' ? 'anime' : 'film'}
-          </h3>
-          <Link
-            href="/"
-            className={`mt-2 px-5 py-2.5 rounded-xl text-white font-semibold text-xs transition-colors ${
-              mode === 'anime' ? 'bg-red-600 hover:bg-red-500' : 'bg-indigo-600 hover:bg-indigo-500'
-            }`}
-          >
-            Mulai Nonton
-          </Link>
+          </h2>
+          <div className="pt-2">
+            <Link
+              href="/"
+              className="inline-flex items-center h-10 px-5 rounded-lg bg-[#EDEDEC] hover:bg-white text-[#141415] font-medium text-sm transition-colors duration-150"
+            >
+              Mulai menonton
+            </Link>
+          </div>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {historyList.map((item) => {
-            const percentage = item.durationSeconds > 0
-              ? Math.min(100, Math.round((item.progressSeconds / item.durationSeconds) * 100))
-              : 0;
+            const percentage =
+              item.durationSeconds > 0
+                ? Math.min(100, Math.round((item.progressSeconds / item.durationSeconds) * 100))
+                : 0;
 
-            const itemHref = mode === 'anime'
-              ? `/watch/${item.animeId}/${item.episodeId}`
-              : `/movie/${item.animeId}`;
+            let itemHref = `/watch/${item.animeId}/${item.episodeId}`;
+            let detailHref = `/anime/${item.animeId}`;
+            if (mode === 'movie') {
+              const seasonEpMatch = /^s(\d+)e(\d+)$/i.exec(item.episodeId || '');
+              itemHref = seasonEpMatch
+                ? `/movie/${item.animeId}?type=series&s=${seasonEpMatch[1]}&e=${seasonEpMatch[2]}`
+                : `/movie/${item.animeId}`;
+              detailHref = seasonEpMatch
+                ? `/movie/${item.animeId}?type=series`
+                : `/movie/${item.animeId}`;
+            }
 
             return (
               <div
                 key={item.id}
-                className="group flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 rounded-2xl bg-slate-900/80 border border-slate-800 hover:border-slate-700 gap-4 transition-all"
+                className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 rounded-xl bg-[#19191B] border border-white/[0.08] hover:border-white/[0.16] gap-4 transition-colors duration-150"
               >
                 <div className="flex items-center gap-4 min-w-0 w-full sm:w-auto">
-                  <div className="relative aspect-video w-28 sm:w-36 rounded-xl overflow-hidden bg-slate-950 shrink-0">
+                  <div className="relative aspect-video w-28 sm:w-36 rounded-lg overflow-hidden bg-[#0E0E10] shrink-0">
                     <img
                       src={item.poster}
                       alt={item.animeTitle}
                       className="w-full h-full object-cover"
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=400&q=80';
+                        (e.target as HTMLImageElement).src =
+                          'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=400&q=80';
                       }}
                     />
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-slate-800">
-                      <div className={`h-full ${mode === 'anime' ? 'bg-red-500' : 'bg-indigo-500'}`} style={{ width: `${percentage}%` }} />
+                    <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/[0.12]">
+                      <div
+                        className={`h-full ${mode === 'anime' ? 'bg-[#E5484D]' : 'bg-[#5B8DEF]'}`}
+                        style={{ width: `${percentage}%` }}
+                      />
                     </div>
                   </div>
 
                   <div className="space-y-1 min-w-0 flex-1">
                     <Link
-                      href={mode === 'anime' ? `/anime/${item.animeId}` : `/movie/${item.animeId}`}
-                      className="text-base font-bold text-white hover:text-red-400 line-clamp-1 transition-colors"
+                      href={detailHref}
+                      className="text-base font-medium text-[#EDEDEC] hover:text-white line-clamp-1"
                     >
                       {item.animeTitle}
                     </Link>
-                    <p className="text-xs text-slate-300 font-medium">{item.episodeTitle}</p>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-400 pt-1">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-red-400" />
+                    <p className="text-xs text-[#A1A1A6]">{item.episodeTitle}</p>
+                    <div className="flex items-center gap-2 font-mono text-xs tabular-nums text-[#85858B] pt-1">
+                      <Clock className="w-3.5 h-3.5 text-[#85858B] shrink-0" strokeWidth={1.5} />
+                      <span>
                         {formatDuration(item.progressSeconds)} / {formatDuration(item.durationSeconds)} ({percentage}%)
                       </span>
-                      <span>•</span>
-                      <span>{formatRelativeTime(item.updatedAt)}</span>
+                      <span>·</span>
+                      <span className="font-sans">{formatRelativeTime(item.updatedAt)}</span>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 self-end sm:self-center shrink-0">
+                <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                   <Link
                     href={itemHref}
-                    className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-white font-bold text-xs shadow-md transition-colors ${
-                      mode === 'anime' ? 'bg-red-600 hover:bg-red-500' : 'bg-indigo-600 hover:bg-indigo-500'
-                    }`}
+                    className="inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#EDEDEC] hover:bg-white text-[#141415] font-medium text-xs transition-colors duration-150"
                   >
-                    <Play className="w-3.5 h-3.5 fill-white" />
+                    <Play className="w-3.5 h-3.5 fill-[#141415]" strokeWidth={1.5} />
                     <span>Lanjutkan</span>
                   </Link>
 
                   <button
+                    type="button"
                     onClick={() => removeHistoryItem(item.id)}
-                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors"
+                    className="w-9 h-9 flex items-center justify-center rounded-lg bg-[#232325] hover:bg-[#2B2B2F] text-[#85858B] hover:text-[#EDEDEC] border border-white/[0.08] transition-colors duration-150"
                     title="Hapus item ini"
+                    aria-label={`Hapus ${item.animeTitle}`}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                   </button>
                 </div>
               </div>
@@ -179,27 +196,35 @@ export default function WatchHistoryPage() {
       )}
 
       {showClearModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-2xl">
-            <div className="flex items-center gap-3 text-amber-400">
-              <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h3 className="text-lg font-bold text-white">Konfirmasi Hapus Riwayat</h3>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          onClick={() => setShowClearModal(false)}
+        >
+          <div
+            className="bg-[#141415] border border-white/[0.12] rounded-2xl p-6 max-w-md w-full space-y-4 shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 text-[#EDEDEC]">
+              <AlertTriangle className="w-5 h-5 text-[#E5484D] shrink-0" strokeWidth={1.5} />
+              <h3 className="text-lg font-medium">Konfirmasi hapus riwayat</h3>
             </div>
-            <p className="text-sm text-slate-300">
-              Apakah kamu yakin ingin menghapus seluruh riwayat tontonan?
+            <p className="text-sm text-[#A1A1A6]">
+              Seluruh riwayat tontonan pada perangkat ini akan dihapus dan tidak dapat dikembalikan.
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
+                type="button"
                 onClick={() => setShowClearModal(false)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold"
+                className="h-9 px-4 rounded-lg bg-[#232325] hover:bg-[#2B2B2F] text-[#EDEDEC] text-xs font-medium border border-white/[0.08] transition-colors duration-150"
               >
                 Batal
               </button>
               <button
+                type="button"
                 onClick={clearAllHistory}
-                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-md"
+                className="h-9 px-4 rounded-lg bg-[#E5484D] hover:bg-[#E5484D]/90 text-white text-xs font-medium transition-colors duration-150"
               >
-                Ya, Hapus Semua
+                Hapus semua
               </button>
             </div>
           </div>

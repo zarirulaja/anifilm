@@ -11,51 +11,61 @@ interface ContinueWatchingCardProps {
 }
 
 export default function ContinueWatchingCard({ item }: ContinueWatchingCardProps) {
-  const percentage = item.durationSeconds > 0
-    ? Math.min(100, Math.round((item.progressSeconds / item.durationSeconds) * 100))
-    : 0;
+  const isMovie = item.mediaType === 'movie';
+  const percentage =
+    item.durationSeconds > 0
+      ? Math.min(100, Math.round((item.progressSeconds / item.durationSeconds) * 100))
+      : 0;
+
+  let href = `/watch/${item.animeId}/${item.episodeId}`;
+  if (isMovie) {
+    const seasonEpMatch = /^s(\d+)e(\d+)$/i.exec(item.episodeId || '');
+    href = seasonEpMatch
+      ? `/movie/${item.animeId}?type=series&s=${seasonEpMatch[1]}&e=${seasonEpMatch[2]}`
+      : `/movie/${item.animeId}`;
+  }
 
   return (
     <Link
-      href={`/watch/${item.animeId}/${item.episodeId}`}
-      className="group relative flex flex-col bg-slate-900/90 rounded-2xl overflow-hidden border border-slate-800 hover:border-red-500/50 transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-red-950/20"
+      href={href}
+      className="group flex flex-col bg-[#19191B] rounded-xl overflow-hidden border border-white/[0.08] hover:border-white/[0.18] transition-colors duration-150"
     >
-      <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
+      <div className="relative aspect-video w-full overflow-hidden bg-[#0E0E10]">
         <img
           src={item.poster}
           alt={item.animeTitle}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          className="w-full h-full object-cover"
           onError={(e) => {
-            (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=400&q=80';
+            (e.target as HTMLImageElement).src =
+              'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=400&q=80';
           }}
         />
-        
-        {/* Dark Gradient Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/30 to-transparent" />
 
-        {/* Hover Play Icon */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-          <div className="w-10 h-10 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg shadow-red-600/50 scale-90 group-hover:scale-100 transition-transform">
-            <Play className="w-5 h-5 fill-white ml-0.5" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#141415]/80 via-transparent to-transparent" />
+
+        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-full bg-[#141415]/90 border border-white/[0.16] text-[#EDEDEC] flex items-center justify-center">
+            <Play className="w-4 h-4 fill-[#EDEDEC] ml-0.5" strokeWidth={1.5} />
           </div>
         </div>
 
-        {/* Progress Bar Container at bottom of image */}
-        <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-slate-800">
+        <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/[0.12]">
           <div
-            className="h-full bg-red-500 transition-all duration-300"
+            className={`h-full ${isMovie ? 'bg-[#5B8DEF]' : 'bg-[#E5484D]'}`}
             style={{ width: `${percentage}%` }}
           />
         </div>
       </div>
 
-      <div className="p-3.5 space-y-1">
-        <h4 className="text-sm font-semibold text-slate-100 group-hover:text-red-400 line-clamp-1 transition-colors">
+      <div className="p-3 space-y-1">
+        <h4 className="text-sm font-medium text-[#EDEDEC] group-hover:text-white line-clamp-1">
           {item.animeTitle}
         </h4>
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <span className="font-medium text-slate-300 line-clamp-1">{item.episodeTitle}</span>
-          <span className="text-[11px] font-mono text-red-400">{formatDuration(item.progressSeconds)}</span>
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="text-[#A1A1A6] line-clamp-1">{item.episodeTitle}</span>
+          <span className="font-mono tabular-nums text-[#85858B] shrink-0">
+            {formatDuration(item.progressSeconds)}
+          </span>
         </div>
       </div>
     </Link>

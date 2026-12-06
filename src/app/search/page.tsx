@@ -58,7 +58,7 @@ function SearchContent() {
       }
     } catch (err) {
       console.error('Search error:', err);
-      setError('Gagal terhubung ke API.');
+      setError('Gagal terhubung ke layanan pencarian');
     } finally {
       setLoading(false);
     }
@@ -76,31 +76,34 @@ function SearchContent() {
   return (
     <div className="space-y-8">
       <div className="max-w-2xl mx-auto text-center space-y-4">
-        <h1 className="text-3xl font-extrabold text-white tracking-tight">
-          Pencarian {mode === 'anime' ? 'Anime' : 'Film & Series'}
-        </h1>
-        <p className="text-sm text-slate-400">
-          Temukan tayangan favoritmu dengan cepat di database {mode === 'anime' ? 'Otakudesu' : 'LayarKaca21'}.
-        </p>
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#EDEDEC]">
+            Pencarian {mode === 'anime' ? 'anime' : 'film dan series'}
+          </h1>
+          <p className="text-sm text-[#A1A1A6]">
+            {mode === 'anime'
+              ? 'Cari judul anime dari katalog Otakudesu'
+              : 'Cari judul film dan serial TV'}
+          </p>
+        </div>
 
         <form onSubmit={handleSearchFormSubmit} className="relative w-full">
           <input
             type="text"
             placeholder={
-              mode === 'anime'
-                ? 'Ketik judul anime (contoh: One Piece, Naruto)...'
-                : 'Ketik judul film/series (contoh: Avatar, Avengers)...'
+              mode === 'anime' ? 'Cari judul anime' : 'Cari judul film atau series'
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-slate-900 text-base text-slate-100 placeholder-slate-500 rounded-2xl pl-12 pr-28 py-3.5 border border-slate-800 focus:outline-none focus:border-red-500 shadow-xl"
+            className="w-full h-11 bg-[#19191B] text-sm text-[#EDEDEC] placeholder-[#85858B] rounded-lg pl-9 pr-24 border border-white/[0.08] focus:outline-none focus:border-white/[0.25] transition-colors duration-150"
           />
-          <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+          <Search
+            className="w-4 h-4 text-[#85858B] absolute left-3 top-1/2 -translate-y-1/2"
+            strokeWidth={1.5}
+          />
           <button
             type="submit"
-            className={`absolute right-2 top-1/2 -translate-y-1/2 px-5 py-2 rounded-xl text-white font-bold text-xs shadow-md transition-colors ${
-              mode === 'anime' ? 'bg-red-600 hover:bg-red-500' : 'bg-indigo-600 hover:bg-indigo-500'
-            }`}
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 px-4 rounded-md bg-[#EDEDEC] hover:bg-white text-[#141415] font-medium text-xs transition-colors duration-150"
           >
             Cari
           </button>
@@ -108,18 +111,20 @@ function SearchContent() {
       </div>
 
       {error && (
-        <div className="p-4 rounded-2xl bg-red-950/80 border border-red-500/40 text-red-200 flex items-center gap-3">
-          <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+        <div className="p-4 rounded-xl bg-[#19191B] border border-white/[0.1] border-l-[3px] border-l-[#E5484D] text-[#EDEDEC] flex items-center gap-3">
+          <AlertCircle className="w-4 h-4 text-[#E5484D] shrink-0" strokeWidth={1.5} />
           <p className="text-sm">{error}</p>
         </div>
       )}
 
       {hasSearched && !loading && (
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <h2 className="text-lg font-bold text-slate-200">
-            Hasil Pencarian untuk <span className={mode === 'anime' ? 'text-red-400' : 'text-indigo-400'}>&quot;{initialQuery}&quot;</span>
+        <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+          <h2 className="text-base font-medium text-[#EDEDEC]">
+            Hasil untuk &ldquo;{initialQuery}&rdquo;
           </h2>
-          <span className="text-xs text-slate-400">{totalCount} hasil ditemukan</span>
+          <span className="font-mono text-xs tabular-nums text-[#85858B]">
+            {totalCount} hasil
+          </span>
         </div>
       )}
 
@@ -137,9 +142,9 @@ function SearchContent() {
             ))}
           </div>
         ) : hasSearched ? (
-          <div className="flex flex-col items-center justify-center p-12 bg-slate-900/40 rounded-3xl border border-slate-800 text-center gap-3">
-            <Film className="w-12 h-12 text-slate-700" />
-            <h3 className="text-base font-bold text-slate-300">Anime tidak ditemukan</h3>
+          <div className="py-16 px-6 rounded-xl bg-[#19191B] border border-white/[0.08] text-center space-y-2">
+            <Film className="w-6 h-6 text-[#85858B] mx-auto" strokeWidth={1.5} />
+            <h3 className="text-base font-medium text-[#EDEDEC]">Anime tidak ditemukan</h3>
           </div>
         ) : null
       ) : movieResults.length > 0 ? (
@@ -149,9 +154,9 @@ function SearchContent() {
           ))}
         </div>
       ) : hasSearched ? (
-        <div className="flex flex-col items-center justify-center p-12 bg-slate-900/40 rounded-3xl border border-slate-800 text-center gap-3">
-          <Film className="w-12 h-12 text-slate-700" />
-          <h3 className="text-base font-bold text-slate-300">Film tidak ditemukan</h3>
+        <div className="py-16 px-6 rounded-xl bg-[#19191B] border border-white/[0.08] text-center space-y-2">
+          <Film className="w-6 h-6 text-[#85858B] mx-auto" strokeWidth={1.5} />
+          <h3 className="text-base font-medium text-[#EDEDEC]">Film tidak ditemukan</h3>
         </div>
       ) : null}
     </div>
@@ -160,13 +165,15 @@ function SearchContent() {
 
 export default function SearchPage() {
   return (
-    <Suspense fallback={
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-        {Array.from({ length: 12 }).map((_, i) => (
-          <AnimeCardSkeleton key={i} />
-        ))}
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+          {Array.from({ length: 12 }).map((_, i) => (
+            <AnimeCardSkeleton key={i} />
+          ))}
+        </div>
+      }
+    >
       <SearchContent />
     </Suspense>
   );

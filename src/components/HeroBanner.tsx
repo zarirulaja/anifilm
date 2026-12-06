@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Play, Info, Star, Flame } from 'lucide-react';
+import { CalendarDays, Play } from 'lucide-react';
 import { AnimeSummary } from '@/lib/anime/types';
 
 interface HeroBannerProps {
@@ -10,73 +10,52 @@ interface HeroBannerProps {
 }
 
 export default function HeroBanner({ anime }: HeroBannerProps) {
+  const metaParts: string[] = ['Rilis terbaru', 'Sub Indo'];
+  if (anime.episodes) {
+    const ep = anime.episodes.trim();
+    metaParts.push(/^(ep|episode)\b/i.test(ep) ? ep.replace(/^episode\s+/i, 'EP ') : `EP ${ep}`);
+  }
+  if (anime.score) metaParts.push(`Skor ${anime.score}`);
+
   return (
-    <div className="relative w-full rounded-3xl overflow-hidden bg-slate-900 border border-slate-800/80 shadow-2xl mb-12">
-      {/* Background Poster & Backdrop */}
-      <div className="absolute inset-0 z-0">
-        <img
-          src={anime.poster}
-          alt={anime.title}
-          className="w-full h-full object-cover object-center filter blur-xl opacity-30 scale-110"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/80 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent" />
-      </div>
+    <section className="relative w-full rounded-2xl overflow-hidden bg-[#19191B] border border-white/[0.08]">
+      <div className="grid grid-cols-1 md:grid-cols-12 items-center">
+        {/* Left: Text Block */}
+        <div className="md:col-span-8 p-6 sm:p-10 space-y-4">
+          <p className="font-mono text-xs tabular-nums text-[#85858B]">
+            {metaParts.join(' · ')}
+          </p>
 
-      {/* Main Content Grid */}
-      <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 p-6 sm:p-10 items-center">
-        
-        {/* Left Side: Text Info */}
-        <div className="md:col-span-8 space-y-4">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-red-600/90 text-white shadow-md">
-              <Flame className="w-3.5 h-3.5 fill-white" />
-              HOT RELEASE
-            </span>
-
-            {anime.score && (
-              <span className="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/90 text-slate-950 shadow-md">
-                <Star className="w-3.5 h-3.5 fill-slate-950" />
-                Score: {anime.score}
-              </span>
-            )}
-
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800/80 text-slate-300 border border-slate-700/50">
-              Subtitle Indonesia
-            </span>
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight drop-shadow-md">
+          <h1 className="text-2xl sm:text-4xl font-medium tracking-[-0.02em] leading-[1.12] text-[#EDEDEC]">
             {anime.title}
           </h1>
 
-          <p className="text-sm text-slate-300 line-clamp-2 max-w-2xl leading-relaxed">
-            Nikmati tayangan kualitas terbaik dengan subtitle Indonesia terbaru untuk anime {anime.title}. {anime.episodes ? `Tersedia hingga Episode ${anime.episodes}.` : ''}
+          <p className="text-sm sm:text-base text-[#A1A1A6] line-clamp-2 max-w-xl leading-relaxed">
+            Streaming episode terbaru subtitle Indonesia dengan pilihan resolusi lengkap dan catatan progres otomatis
           </p>
 
-          {/* Action Buttons */}
-          <div className="pt-2 flex items-center gap-4 flex-wrap">
+          <div className="pt-2 flex items-center gap-3 flex-wrap">
             <Link
               href={`/anime/${anime.id}`}
-              className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm shadow-lg shadow-red-600/30 hover:scale-105 transition-all duration-300"
+              className="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#EDEDEC] hover:bg-white text-[#141415] font-medium text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] active:scale-[0.98] transition-colors duration-150"
             >
-              <Play className="w-4 h-4 fill-white" />
-              Watch Now
+              <Play className="w-4 h-4 fill-[#141415]" strokeWidth={1.5} />
+              <span>Tonton sekarang</span>
             </Link>
 
             <Link
-              href={`/anime/${anime.id}`}
-              className="flex items-center gap-2 px-6 py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-semibold text-sm border border-slate-700/60 transition-all duration-300"
+              href="/schedule"
+              className="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#232325] hover:bg-[#2B2B2F] text-[#EDEDEC] font-medium text-sm border border-white/[0.08] active:scale-[0.98] transition-colors duration-150"
             >
-              <Info className="w-4 h-4 text-slate-400" />
-              Detail Info
+              <CalendarDays className="w-4 h-4 text-[#85858B]" strokeWidth={1.5} />
+              <span>Jadwal rilis</span>
             </Link>
           </div>
         </div>
 
-        {/* Right Side: Poster Preview */}
-        <div className="hidden md:block md:col-span-4 justify-self-end">
-          <div className="relative aspect-[3/4] w-48 rounded-2xl overflow-hidden shadow-2xl border border-slate-700/60 rotate-2 hover:rotate-0 transition-transform duration-500">
+        {/* Right: Clean Poster Artwork */}
+        <div className="hidden md:flex md:col-span-4 justify-end p-6 sm:p-8">
+          <div className="relative aspect-[3/4] w-48 rounded-xl overflow-hidden border border-white/[0.1] bg-[#0E0E10]">
             <img
               src={anime.poster}
               alt={anime.title}
@@ -84,8 +63,7 @@ export default function HeroBanner({ anime }: HeroBannerProps) {
             />
           </div>
         </div>
-
       </div>
-    </div>
+    </section>
   );
 }

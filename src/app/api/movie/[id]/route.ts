@@ -19,15 +19,31 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Movie ID required' }, { status: 400 });
     }
 
-    // Try TMDB API first (numeric IDs)
+    const typeParam = request.nextUrl.searchParams.get('type')?.toLowerCase();
+
+    // TMDB numeric ID: respect ?type=series to avoid Movie/TV ID collisions
     if (/^\d+$/.test(movieId)) {
+      const preferSeries = typeParam === 'series' || typeParam === 'tv';
+
+      if (preferSeries) {
+        try {
+          const rawSeries = await fetchTMDBSeriesDetail(movieId);
+          const normalized = normalizeMovieDetail(rawSeries, movieId, 'series');
+          return NextResponse.json({ success: true, data: normalized });
+        } catch {
+          const rawMovie = await fetchTMDBMovieDetail(movieId);
+          const normalized = normalizeMovieDetail(rawMovie, movieId, 'movie');
+          return NextResponse.json({ success: true, data: normalized });
+        }
+      }
+
       try {
         const raw = await fetchTMDBMovieDetail(movieId);
-        const normalized = normalizeMovieDetail(raw, movieId);
+        const normalized = normalizeMovieDetail(raw, movieId, 'movie');
         return NextResponse.json({ success: true, data: normalized });
       } catch {
         const rawSeries = await fetchTMDBSeriesDetail(movieId);
-        const normalized = normalizeMovieDetail(rawSeries, movieId);
+        const normalized = normalizeMovieDetail(rawSeries, movieId, 'series');
         return NextResponse.json({ success: true, data: normalized });
       }
     }

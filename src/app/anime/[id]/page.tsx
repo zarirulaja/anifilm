@@ -5,7 +5,7 @@ export const dynamicParams = true;
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Play, Star, Heart, Calendar, Clock, Film, Tv, AlertCircle } from 'lucide-react';
+import { Play, Heart, AlertCircle } from 'lucide-react';
 import EpisodeList from '@/components/EpisodeList';
 import { AnimeDetail } from '@/lib/anime/types';
 import { useToast } from '@/components/ui/Toast';
@@ -26,7 +26,6 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
       setLoading(true);
       setError(null);
       try {
-        // Fetch detail from API
         const res = await fetch(`/api/anime/${animeId}`);
         const json = await res.json();
         if (json.success) {
@@ -35,7 +34,6 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
           setError(json.error || 'Detail anime tidak ditemukan');
         }
 
-        // Check if favorite in SQLite DB
         const favRes = await fetch('/api/favorites');
         const favJson = await favRes.json();
         if (favJson.success && Array.isArray(favJson.data)) {
@@ -43,7 +41,6 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
           setIsFavorite(exists);
         }
 
-        // Check watched episodes from device storage
         const userHistory = getWatchHistory('anime');
         const watchedIds = userHistory
           .filter((item) => item.animeId === animeId)
@@ -51,7 +48,7 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
         setWatchedEpisodeIds(watchedIds);
       } catch (err) {
         console.error('Anime detail load error:', err);
-        setError('Gagal memuat detail anime.');
+        setError('Gagal memuat detail anime');
       } finally {
         setLoading(false);
       }
@@ -66,7 +63,7 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
       if (isFavorite) {
         await fetch(`/api/favorites?animeId=${animeId}`, { method: 'DELETE' });
         setIsFavorite(false);
-        showToast(`Dihapus dari Favorit: ${anime.title}`, 'info');
+        showToast(`Dihapus dari favorit: ${anime.title}`, 'info');
       } else {
         await fetch('/api/favorites', {
           method: 'POST',
@@ -80,7 +77,7 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
           }),
         });
         setIsFavorite(true);
-        showToast(`Ditambahkan ke Favorit: ${anime.title}`, 'success');
+        showToast(`Ditambahkan ke favorit: ${anime.title}`, 'success');
       }
     } catch (err) {
       console.error('Toggle favorite error:', err);
@@ -90,106 +87,110 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
 
   if (loading) {
     return (
-      <div className="space-y-8 animate-pulse">
-        <div className="w-full h-80 rounded-3xl skeleton" />
+      <div className="space-y-8">
+        <div className="w-full h-80 rounded-2xl skeleton" />
         <div className="h-10 w-1/3 skeleton rounded-xl" />
-        <div className="h-40 w-full skeleton rounded-2xl" />
+        <div className="h-40 w-full skeleton rounded-xl" />
       </div>
     );
   }
 
   if (error || !anime) {
     return (
-      <div className="p-8 rounded-3xl bg-red-950/80 border border-red-500/40 text-red-200 flex flex-col items-center justify-center text-center gap-4">
-        <AlertCircle className="w-12 h-12 text-red-400" />
-        <h2 className="text-xl font-bold">{error || 'Anime tidak ditemukan'}</h2>
-        <Link href="/" className="px-5 py-2.5 rounded-xl bg-red-600 text-white font-semibold text-sm">
-          Kembali ke Home
+      <div className="p-8 rounded-2xl bg-[#19191B] border border-white/[0.1] flex flex-col items-center justify-center text-center gap-4">
+        <AlertCircle className="w-8 h-8 text-[#E5484D]" strokeWidth={1.5} />
+        <h2 className="text-lg font-medium text-[#EDEDEC]">
+          {error || 'Anime tidak ditemukan'}
+        </h2>
+        <Link
+          href="/"
+          className="inline-flex items-center h-10 px-5 rounded-lg bg-[#EDEDEC] text-[#141415] font-medium text-sm"
+        >
+          Kembali ke beranda
         </Link>
       </div>
     );
   }
 
   const firstEpisodeId = anime.episodeList?.[0]?.episodeId;
+  const metaParts: string[] = [];
+  if (anime.score) metaParts.push(`Skor ${anime.score}`);
+  if (anime.status) metaParts.push(anime.status);
+  if (anime.type) metaParts.push(anime.type);
 
   return (
-    <div className="space-y-10">
-      {/* Header Poster & Details Hero */}
-      <div className="relative w-full rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 p-6 sm:p-10 shadow-2xl">
-        {/* Backdrop image */}
-        <div className="absolute inset-0 z-0 opacity-20">
-          <img src={anime.banner || anime.poster} alt={anime.title} className="w-full h-full object-cover filter blur-xl scale-110" />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent" />
-        </div>
+    <div className="space-y-8">
+      {/* Header Panel */}
+      <div className="relative w-full rounded-2xl overflow-hidden bg-[#19191B] border border-white/[0.08] p-6 sm:p-8">
+        {anime.banner && (
+          <div className="absolute inset-0 z-0">
+            <img
+              src={anime.banner}
+              alt={anime.title}
+              className="w-full h-full object-cover opacity-20"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-[#19191B] via-[#19191B]/90 to-[#19191B]/60" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#19191B] via-transparent to-transparent" />
+          </div>
+        )}
 
         <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-          {/* Poster Image */}
           <div className="md:col-span-4 lg:col-span-3">
-            <div className="relative aspect-[3/4] w-full rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80">
-              <img src={anime.poster} alt={anime.title} className="w-full h-full object-cover" />
+            <div className="relative aspect-[3/4] w-48 sm:w-full mx-auto rounded-xl overflow-hidden border border-white/[0.1] bg-[#0E0E10]">
+              <img
+                src={anime.poster}
+                alt={anime.title}
+                className="w-full h-full object-cover"
+              />
             </div>
           </div>
 
-          {/* Metadata */}
           <div className="md:col-span-8 lg:col-span-9 space-y-5">
             <div className="space-y-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                {anime.score && (
-                  <span className="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-amber-500 text-slate-950">
-                    <Star className="w-3.5 h-3.5 fill-slate-950" />
-                    {anime.score}
-                  </span>
-                )}
+              {metaParts.length > 0 && (
+                <p className="font-mono text-xs tabular-nums text-[#A1A1A6]">
+                  {metaParts.join(' · ')}
+                </p>
+              )}
 
-                {anime.status && (
-                  <span className="px-3 py-1 rounded-full text-xs font-bold bg-red-600/90 text-white">
-                    {anime.status}
-                  </span>
-                )}
-
-                {anime.type && (
-                  <span className="px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
-                    {anime.type}
-                  </span>
-                )}
-              </div>
-
-              <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
+              <h1 className="text-2xl sm:text-4xl font-medium tracking-[-0.02em] leading-[1.12] text-[#EDEDEC]">
                 {anime.title}
               </h1>
 
               {anime.japanese && (
-                <p className="text-xs text-slate-400 font-mono">{anime.japanese}</p>
+                <p className="text-xs text-[#85858B] font-mono">{anime.japanese}</p>
               )}
             </div>
 
-            {/* Quick Metadata Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950/60 p-4 rounded-2xl border border-slate-800/80 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-[#141415] p-4 rounded-xl border border-white/[0.06] text-xs">
               <div>
-                <span className="text-slate-500 block">Studio</span>
-                <span className="font-semibold text-slate-200">{anime.studios || '-'}</span>
+                <span className="text-[#85858B] block mb-1">Studio</span>
+                <span className="font-medium text-[#EDEDEC]">{anime.studios || '-'}</span>
               </div>
               <div>
-                <span className="text-slate-500 block">Durasi</span>
-                <span className="font-semibold text-slate-200">{anime.duration || '-'}</span>
+                <span className="text-[#85858B] block mb-1">Durasi</span>
+                <span className="font-medium text-[#EDEDEC] font-mono tabular-nums">
+                  {anime.duration || '-'}
+                </span>
               </div>
               <div>
-                <span className="text-slate-500 block">Rilis</span>
-                <span className="font-semibold text-slate-200">{anime.aired || '-'}</span>
+                <span className="text-[#85858B] block mb-1">Rilis</span>
+                <span className="font-medium text-[#EDEDEC]">{anime.aired || '-'}</span>
               </div>
               <div>
-                <span className="text-slate-500 block">Produser</span>
-                <span className="font-semibold text-slate-200 truncate block">{anime.producers || '-'}</span>
+                <span className="text-[#85858B] block mb-1">Produser</span>
+                <span className="font-medium text-[#EDEDEC] truncate block">
+                  {anime.producers || '-'}
+                </span>
               </div>
             </div>
 
-            {/* Genres */}
             {anime.genres.length > 0 && (
               <div className="flex items-center gap-2 flex-wrap">
                 {anime.genres.map((g) => (
                   <span
                     key={g.genreId}
-                    className="px-3 py-1 rounded-xl bg-slate-800/80 text-xs font-medium text-slate-300 border border-slate-700/50"
+                    className="px-3 py-1 rounded-md bg-[#232325] text-xs text-[#A1A1A6] border border-white/[0.06]"
                   >
                     {g.title}
                   </span>
@@ -197,58 +198,64 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
               </div>
             )}
 
-            {/* Action Buttons */}
-            <div className="flex items-center gap-4 pt-2">
+            <div className="flex items-center gap-3 pt-1 flex-wrap">
               {firstEpisodeId ? (
                 <Link
                   href={`/watch/${anime.id}/${firstEpisodeId}`}
-                  className="flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-red-600 hover:bg-red-500 text-white font-bold text-sm shadow-lg shadow-red-600/30 hover:scale-105 transition-all"
+                  className="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#EDEDEC] hover:bg-white text-[#141415] font-medium text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.25)] transition-colors duration-150"
                 >
-                  <Play className="w-4 h-4 fill-white" />
-                  <span>Nonton Sekarang</span>
+                  <Play className="w-4 h-4 fill-[#141415]" strokeWidth={1.5} />
+                  <span>Tonton sekarang</span>
                 </Link>
               ) : (
-                <button disabled className="px-6 py-3 rounded-2xl bg-slate-800 text-slate-500 font-bold text-sm">
-                  Episode Belum Tersedia
+                <button
+                  type="button"
+                  disabled
+                  className="h-11 px-5 rounded-lg bg-[#232325] text-[#85858B] font-medium text-sm border border-white/[0.06]"
+                >
+                  Episode belum tersedia
                 </button>
               )}
 
               <button
+                type="button"
                 onClick={toggleFavorite}
-                className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold border transition-all ${
+                className={`inline-flex items-center gap-2 h-11 px-5 rounded-lg text-sm font-medium border transition-colors duration-150 ${
                   isFavorite
-                    ? 'bg-rose-950/80 border-rose-500 text-rose-300 hover:bg-rose-900'
-                    : 'bg-slate-800/90 border-slate-700 text-slate-200 hover:bg-slate-700'
+                    ? 'bg-[#232325] border-white/[0.18] text-[#EDEDEC]'
+                    : 'bg-[#232325] border-white/[0.08] text-[#A1A1A6] hover:text-[#EDEDEC] hover:bg-[#2B2B2F]'
                 }`}
               >
-                <Heart className={`w-4 h-4 ${isFavorite ? 'fill-rose-400 text-rose-400' : 'text-slate-400'}`} />
-                <span>{isFavorite ? 'Dalam Favorit' : 'Tambah Favorit'}</span>
+                <Heart
+                  className={`w-4 h-4 ${
+                    isFavorite ? 'fill-[#E5484D] text-[#E5484D]' : 'text-[#85858B]'
+                  }`}
+                  strokeWidth={1.5}
+                />
+                <span>{isFavorite ? 'Dalam favorit' : 'Tambah favorit'}</span>
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Synopsis Section */}
+      {/* Synopsis */}
       {anime.synopsis.length > 0 && (
-        <div className="bg-slate-900/60 p-6 rounded-3xl border border-slate-800 space-y-3 shadow-xl">
-          <h2 className="text-lg font-bold text-white">Sinopsis</h2>
-          <div className="text-sm text-slate-300 leading-relaxed space-y-3">
+        <section className="bg-[#19191B] p-6 rounded-xl border border-white/[0.08] space-y-3">
+          <h2 className="text-lg font-medium text-[#EDEDEC]">Sinopsis</h2>
+          <div className="text-sm text-[#A1A1A6] leading-relaxed space-y-3">
             {anime.synopsis.map((para, idx) => (
               <p key={idx}>{para}</p>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Official YouTube Trailer Section */}
+      {/* Official Trailer */}
       {anime.trailerUrl && (
-        <div className="bg-slate-900/60 p-6 rounded-3xl border border-slate-800 space-y-4 shadow-xl">
-          <div className="flex items-center gap-2 text-white font-bold text-lg">
-            <Film className="w-5 h-5 text-red-500" />
-            <h2>Trailer Resmi (Official Preview)</h2>
-          </div>
-          <div className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-slate-800 shadow-2xl">
+        <section className="bg-[#19191B] p-6 rounded-xl border border-white/[0.08] space-y-4">
+          <h2 className="text-lg font-medium text-[#EDEDEC]">Trailer resmi</h2>
+          <div className="relative aspect-video w-full rounded-lg overflow-hidden bg-black border border-white/[0.08]">
             <iframe
               src={anime.trailerUrl}
               title={`${anime.title} Trailer`}
@@ -257,10 +264,9 @@ export default function AnimeDetailPage({ params }: { params: { id: string } }) 
               allowFullScreen
             />
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Episode List Component */}
       <EpisodeList
         animeId={anime.id}
         episodes={anime.episodeList}

@@ -1,12 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  Play,
-  RotateCcw,
-  ChevronRight,
-  Clock,
-} from 'lucide-react';
+import { Play, RotateCcw, ChevronRight, Clock } from 'lucide-react';
 import { formatDuration } from '@/lib/utils/time';
 import { useToast } from '@/components/ui/Toast';
 import { saveWatchProgress } from '@/lib/storage/historyStorage';
@@ -54,7 +49,10 @@ export default function VideoPlayer({
   const effectiveUrl = useFallbackIframe && fallbackUrl ? fallbackUrl : streamUrl;
 
   const resolvedMediaType: 'anime' | 'movie' =
-    mediaType || (episodeId === 'full-movie' || episodeTitle.toLowerCase().includes('movie') ? 'movie' : 'anime');
+    mediaType ||
+    (episodeId === 'full-movie' || episodeTitle.toLowerCase().includes('movie')
+      ? 'movie'
+      : 'anime');
 
   useEffect(() => {
     setUseFallbackIframe(false);
@@ -79,7 +77,6 @@ export default function VideoPlayer({
     }
   };
 
-  // 1. Immediately record to history as soon as user opens this episode / movie
   useEffect(() => {
     if (animeId && episodeId) {
       saveProgress(initialProgress || 1, duration || 1440, false);
@@ -92,7 +89,6 @@ export default function VideoPlayer({
     }
   }, [initialProgress, activeIsIframe]);
 
-  // 2. Periodic progress tracking while watching in iframe mode
   useEffect(() => {
     if (!activeIsIframe || !animeId || !episodeId) return;
 
@@ -105,7 +101,15 @@ export default function VideoPlayer({
     return () => clearInterval(interval);
   }, [activeIsIframe, animeId, episodeId, initialProgress, duration, resolvedMediaType]);
 
-  // Keyboard Shortcuts handler
+  const toggleFullscreen = () => {
+    if (!playerContainerRef.current) return;
+    if (!document.fullscreenElement) {
+      playerContainerRef.current.requestFullscreen().catch(console.error);
+    } else {
+      document.exitFullscreen().catch(console.error);
+    }
+  };
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
@@ -128,45 +132,40 @@ export default function VideoPlayer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [duration, activeIsIframe]);
 
-  const toggleFullscreen = () => {
-    if (!playerContainerRef.current) return;
-    if (!document.fullscreenElement) {
-      playerContainerRef.current.requestFullscreen().catch(console.error);
-    } else {
-      document.exitFullscreen().catch(console.error);
-    }
-  };
-
   const handleResumePlayback = () => {
     if (!activeIsIframe && videoRef.current) {
       videoRef.current.currentTime = initialProgress;
       videoRef.current.play();
     }
     setShowResumePrompt(false);
-    showToast(`Melanjutkan tayangan dari ${formatDuration(initialProgress)}`, 'info');
+    showToast(`Melanjutkan dari ${formatDuration(initialProgress)}`, 'info');
   };
 
   return (
     <div className="space-y-4">
-      {/* Resume Banner if initialProgress exists */}
       {showResumePrompt && (
-        <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-red-950/80 border border-red-500/40 text-red-200 shadow-xl animate-in fade-in">
-          <div className="flex items-center gap-3">
-            <Clock className="w-5 h-5 text-red-400 shrink-0" />
-            <span className="text-sm font-medium">
-              Terakhir ditonton sampai posisi <strong>{formatDuration(initialProgress)}</strong>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[#19191B] border border-white/[0.1]">
+          <div className="flex items-center gap-3 text-sm text-[#A1A1A6]">
+            <Clock className="w-4 h-4 text-[#85858B] shrink-0" strokeWidth={1.5} />
+            <span>
+              Terakhir ditonton di{' '}
+              <span className="font-mono tabular-nums text-[#EDEDEC]">
+                {formatDuration(initialProgress)}
+              </span>
             </span>
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={handleResumePlayback}
-              className="px-4 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-md transition-colors"
+              className="h-9 px-4 rounded-lg bg-[#EDEDEC] hover:bg-white text-[#141415] font-medium text-xs transition-colors duration-150"
             >
-              Resume Playback
+              Lanjutkan
             </button>
             <button
+              type="button"
               onClick={() => setShowResumePrompt(false)}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs hover:bg-slate-700"
+              className="h-9 px-3 rounded-lg bg-[#232325] hover:bg-[#2B2B2F] text-[#A1A1A6] hover:text-[#EDEDEC] text-xs font-medium border border-white/[0.08] transition-colors duration-150"
             >
               Abaikan
             </button>
@@ -174,10 +173,9 @@ export default function VideoPlayer({
         </div>
       )}
 
-      {/* Main Video Player Container */}
       <div
         ref={playerContainerRef}
-        className="relative aspect-video w-full rounded-3xl overflow-hidden bg-black border border-slate-800 shadow-2xl group"
+        className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border border-white/[0.08]"
       >
         {effectiveUrl ? (
           activeIsIframe ? (
@@ -208,9 +206,9 @@ export default function VideoPlayer({
               onError={() => {
                 if (fallbackUrl && !useFallbackIframe) {
                   setUseFallbackIframe(true);
-                  showToast('Stream langsung gagal dimuat, beralih ke mode embed...', 'info');
+                  showToast('Stream langsung gagal, beralih ke mode embed', 'info');
                 } else {
-                  showToast('Server gagal memutar video, silakan pilih mirror lain di bawah.', 'error');
+                  showToast('Server gagal memutar video, pilih mirror lain di bawah', 'error');
                 }
               }}
               onEnded={() => {
@@ -221,21 +219,21 @@ export default function VideoPlayer({
             />
           )
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-slate-500 gap-3">
-            <Play className="w-12 h-12 text-slate-700 animate-pulse" />
-            <span className="text-sm">Memuat stream video...</span>
+          <div className="flex flex-col items-center justify-center h-full text-[#85858B] gap-3">
+            <Play className="w-8 h-8 text-[#85858B]" strokeWidth={1.5} />
+            <span className="text-sm">Memuat video</span>
           </div>
         )}
 
-        {/* End of Episode Completed Overlay */}
         {isEnded && (
-          <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center text-center p-6 space-y-4">
-            <h3 className="text-2xl font-extrabold text-white">Episode Selesai</h3>
-            <p className="text-sm text-slate-400 max-w-sm">
-              Kamu telah menyelesaikan tayangan episode ini.
+          <div className="absolute inset-0 bg-[#0E0E10]/90 backdrop-blur-sm flex flex-col items-center justify-center text-center p-6 space-y-4">
+            <h3 className="text-xl font-medium text-[#EDEDEC]">Episode selesai</h3>
+            <p className="text-sm text-[#A1A1A6] max-w-sm">
+              Tayangan episode ini telah selesai diputar
             </p>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
               <button
+                type="button"
                 onClick={() => {
                   if (videoRef.current) {
                     videoRef.current.currentTime = 0;
@@ -243,19 +241,19 @@ export default function VideoPlayer({
                     setIsEnded(false);
                   }
                 }}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold"
+                className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#232325] hover:bg-[#2B2B2F] text-[#EDEDEC] text-sm font-medium border border-white/[0.08] transition-colors duration-150"
               >
-                <RotateCcw className="w-4 h-4" />
-                Putar Ulang
+                <RotateCcw className="w-4 h-4" strokeWidth={1.5} />
+                <span>Putar ulang</span>
               </button>
 
               {nextEpisodeId && (
                 <a
                   href={`/watch/${animeId}/${nextEpisodeId}`}
-                  className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-600/30"
+                  className="inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-[#EDEDEC] hover:bg-white text-[#141415] text-sm font-medium transition-colors duration-150"
                 >
-                  <span>Episode Selanjutnya</span>
-                  <ChevronRight className="w-4 h-4" />
+                  <span>Episode berikutnya</span>
+                  <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
                 </a>
               )}
             </div>

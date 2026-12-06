@@ -5,7 +5,7 @@ export const dynamicParams = true;
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Film, Server, AlertCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import VideoPlayer from '@/components/VideoPlayer';
 import ServerSelector from '@/components/ServerSelector';
 import { EpisodeDetail, ServerOption } from '@/lib/anime/types';
@@ -52,7 +52,6 @@ export default function WatchPage({
       setLoading(true);
       setError(null);
       try {
-        // Fetch episode detail
         const res = await fetch(`/api/anime/episode/${episodeId}`);
         const json = await res.json();
         if (json.success) {
@@ -67,7 +66,6 @@ export default function WatchPage({
                 !epData.defaultStreamingUrl?.includes('googlevideo.com'))
           );
 
-          // Set default selected server ID & quality so selector button is highlighted
           const firstQuality = epData.qualities?.[0];
           const firstServer = firstQuality?.servers?.[0];
           if (firstServer?.serverId) {
@@ -75,7 +73,6 @@ export default function WatchPage({
             setSelectedQuality(firstQuality.quality);
           }
 
-          // Fetch saved progress for this episode from device storage
           const savedProg = getWatchProgress(animeId, episodeId);
           if (savedProg && savedProg.progressSeconds > 10) {
             setInitialProgress(savedProg.progressSeconds);
@@ -85,7 +82,7 @@ export default function WatchPage({
         }
       } catch (err) {
         console.error('Watch page error:', err);
-        setError('Gagal memuat streaming episode.');
+        setError('Gagal memuat episode');
       } finally {
         setLoading(false);
       }
@@ -127,11 +124,11 @@ export default function WatchPage({
         setFallbackStreamUrl(json.data.fallbackUrl || '');
         setIsIframeStream(json.data.isIframe !== false);
       } else {
-        showToast('Gagal mengambil URL video dari server yang dipilih. Coba mirror lain.', 'error');
+        showToast('Gagal mengambil video dari server ini, coba mirror lain', 'error');
       }
     } catch (err) {
       console.error('Server switch error:', err);
-      showToast('Koneksi server bermasalah. Silakan coba mirror lain.', 'error');
+      showToast('Koneksi server bermasalah, coba mirror lain', 'error');
     } finally {
       setStreamLoading(false);
     }
@@ -139,82 +136,93 @@ export default function WatchPage({
 
   if (loading) {
     return (
-      <div className="space-y-6 animate-pulse">
-        <div className="w-full aspect-video rounded-3xl skeleton" />
-        <div className="h-20 w-full rounded-2xl skeleton" />
+      <div className="space-y-6">
+        <div className="w-full aspect-video rounded-xl skeleton" />
+        <div className="h-24 w-full rounded-xl skeleton" />
       </div>
     );
   }
 
   if (error || !episode) {
     return (
-      <div className="p-8 rounded-3xl bg-red-950/80 border border-red-500/40 text-red-200 flex flex-col items-center justify-center text-center gap-4">
-        <AlertCircle className="w-12 h-12 text-red-400" />
-        <h2 className="text-xl font-bold">{error || 'Episode tidak ditemukan'}</h2>
-        <Link href={`/anime/${animeId}`} className="px-5 py-2.5 rounded-xl bg-red-600 text-white font-semibold text-sm">
-          Kembali ke Detail Anime
+      <div className="p-8 rounded-2xl bg-[#19191B] border border-white/[0.1] flex flex-col items-center justify-center text-center gap-4">
+        <AlertCircle className="w-8 h-8 text-[#E5484D]" strokeWidth={1.5} />
+        <h2 className="text-lg font-medium text-[#EDEDEC]">
+          {error || 'Episode tidak ditemukan'}
+        </h2>
+        <Link
+          href={`/anime/${animeId}`}
+          className="inline-flex items-center h-10 px-5 rounded-lg bg-[#EDEDEC] text-[#141415] font-medium text-sm"
+        >
+          Kembali ke detail
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8">
-      {/* Top Header Navigation */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+    <div className="space-y-6">
+      {/* Header Navigation */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
         <div className="space-y-1">
           <Link
             href={`/anime/${animeId}`}
-            className="text-xs font-semibold text-red-400 hover:underline flex items-center gap-1"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#A1A1A6] hover:text-[#EDEDEC] transition-colors duration-150"
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
-            <span>Kembali ke Detail Anime</span>
+            <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
+            <span>Kembali ke detail</span>
           </Link>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-medium tracking-[-0.015em] text-[#EDEDEC]">
             {episode.title}
           </h1>
         </div>
 
-        {/* Prev / Next Episode Buttons */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 shrink-0">
           {episode.hasPrevEpisode && episode.prevEpisodeId ? (
             <Link
               href={`/watch/${animeId}/${episode.prevEpisodeId}`}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 text-xs font-semibold border border-slate-800 transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#232325] hover:bg-[#2B2B2F] text-[#EDEDEC] text-xs font-medium border border-white/[0.08] transition-colors duration-150"
             >
-              <ChevronLeft className="w-4 h-4" />
-              <span>Episode Prev</span>
+              <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
+              <span>Episode sebelumnya</span>
             </Link>
           ) : (
-            <button disabled className="px-4 py-2 rounded-xl bg-slate-950 text-slate-600 text-xs font-semibold border border-slate-900 opacity-50">
-              Prev Episode
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#19191B] text-[#85858B] text-xs font-medium border border-white/[0.06] opacity-50"
+            >
+              <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
+              <span>Episode sebelumnya</span>
             </button>
           )}
 
           {episode.hasNextEpisode && episode.nextEpisodeId ? (
             <Link
               href={`/watch/${animeId}/${episode.nextEpisodeId}`}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-md transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#EDEDEC] hover:bg-white text-[#141415] text-xs font-medium transition-colors duration-150"
             >
-              <span>Episode Next</span>
-              <ChevronRight className="w-4 h-4" />
+              <span>Episode berikutnya</span>
+              <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
             </Link>
           ) : (
-            <button disabled className="px-4 py-2 rounded-xl bg-slate-950 text-slate-600 text-xs font-semibold border border-slate-900 opacity-50">
-              Next Episode
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#19191B] text-[#85858B] text-xs font-medium border border-white/[0.06] opacity-50"
+            >
+              <span>Episode berikutnya</span>
+              <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Video Player Component */}
+      {/* Player */}
       <div className="relative">
         {streamLoading && (
-          <div className="absolute inset-0 z-20 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center rounded-3xl">
-            <div className="flex items-center gap-3 text-red-400 font-semibold text-sm">
-              <Film className="w-6 h-6 animate-spin" />
-              <span>Memuat stream server...</span>
-            </div>
+          <div className="absolute inset-0 z-20 bg-[#0E0E10]/85 backdrop-blur-sm flex items-center justify-center rounded-xl">
+            <span className="text-sm font-medium text-[#EDEDEC]">Memuat server</span>
           </div>
         )}
 
@@ -233,7 +241,6 @@ export default function WatchPage({
         />
       </div>
 
-      {/* Server & Quality Selector Panel */}
       <ServerSelector
         qualities={episode.qualities}
         selectedServerId={selectedServerId}
