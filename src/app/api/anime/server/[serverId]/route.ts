@@ -28,6 +28,7 @@ export async function GET(
         url: resolved.url,
         isIframe: resolved.isIframe,
         fallbackUrl: resolved.fallbackUrl,
+        embedBlocked: Boolean(resolved.embedBlocked),
       },
     });
   } catch (error) {

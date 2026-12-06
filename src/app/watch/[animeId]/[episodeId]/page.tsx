@@ -3,7 +3,7 @@
 export const dynamic = 'force-dynamic';
 export const dynamicParams = true;
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import VideoPlayer from '@/components/VideoPlayer';
@@ -25,6 +25,7 @@ export default function WatchPage({
   const [animeTitle, setAnimeTitle] = useState<string>('');
   const [activeStreamUrl, setActiveStreamUrl] = useState<string>('');
   const [fallbackStreamUrl, setFallbackStreamUrl] = useState<string>('');
+  const [embedBlocked, setEmbedBlocked] = useState<boolean>(false);
   const [isIframeStream, setIsIframeStream] = useState<boolean>(true);
   const [selectedServerId, setSelectedServerId] = useState<string | null>(null);
   const [selectedQuality, setSelectedQuality] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export default function WatchPage({
           setEpisode(epData);
           setActiveStreamUrl(epData.defaultStreamingUrl);
           setFallbackStreamUrl(epData.defaultFallbackUrl || '');
+          setEmbedBlocked(Boolean(epData.defaultEmbedBlocked));
           setIsIframeStream(
             epData.defaultIsIframe !== undefined
               ? epData.defaultIsIframe
@@ -95,11 +97,13 @@ export default function WatchPage({
     setSelectedServerId(server.serverId);
     setSelectedQuality(quality);
     setFallbackStreamUrl('');
+    setEmbedBlocked(false);
     if (!server.serverId) return;
 
     if (episode && server.serverId === episode.defaultStreamingUrl) {
       setActiveStreamUrl(server.serverId);
       setFallbackStreamUrl(episode.defaultFallbackUrl || '');
+      setEmbedBlocked(Boolean(episode.defaultEmbedBlocked));
       setIsIframeStream(
         episode.defaultIsIframe !== undefined
           ? episode.defaultIsIframe
@@ -122,6 +126,7 @@ export default function WatchPage({
       if (json.success && json.data?.url) {
         setActiveStreamUrl(json.data.url);
         setFallbackStreamUrl(json.data.fallbackUrl || '');
+        setEmbedBlocked(Boolean(json.data.embedBlocked));
         setIsIframeStream(json.data.isIframe !== false);
       } else {
         showToast('Gagal mengambil video dari server ini, coba mirror lain', 'error');
@@ -132,6 +137,29 @@ export default function WatchPage({
     } finally {
       setStreamLoading(false);
     }
+  };
+
+  const alternativeCandidate = useMemo(() => {
+    if (!episode?.qualities) return null;
+    const order = ['720p HD', '480p SD', '360p Low Data', '1080p Full HD'];
+    for (const qName of order) {
+      const group = episode.qualities.find((q) => q.quality === qName);
+      if (!group) continue;
+      const candidate = group.servers.find(
+        (srv) =>
+          srv.serverId !== selectedServerId &&
+          !/moedesu|ondesu|odstream|odcdn/i.test(srv.title)
+      );
+      if (candidate) {
+        return { server: candidate, quality: group.quality };
+      }
+    }
+    return null;
+  }, [episode, selectedServerId]);
+
+  const handleSwitchAlternativeServer = () => {
+    if (!alternativeCandidate) return;
+    handleSelectServer(alternativeCandidate.server, alternativeCandidate.quality);
   };
 
   if (loading) {
@@ -229,6 +257,10 @@ export default function WatchPage({
         <VideoPlayer
           streamUrl={activeStreamUrl}
           fallbackUrl={fallbackStreamUrl}
+          embedBlocked={embedBlocked}
+          onSwitchAlternativeServer={
+            alternativeCandidate ? handleSwitchAlternativeServer : undefined
+          }
           isIframe={isIframeStream}
           mediaType="anime"
           animeId={animeId}

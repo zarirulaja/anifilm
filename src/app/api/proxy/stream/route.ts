@@ -43,7 +43,10 @@ export async function GET(request: NextRequest) {
       if (
         lowerKey !== 'x-frame-options' &&
         lowerKey !== 'content-security-policy' &&
-        lowerKey !== 'frame-options'
+        lowerKey !== 'frame-options' &&
+        lowerKey !== 'content-encoding' &&
+        lowerKey !== 'content-length' &&
+        lowerKey !== 'transfer-encoding'
       ) {
         headers.set(key, value);
       }

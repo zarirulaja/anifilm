@@ -3,6 +3,7 @@ export interface ResolvedStream {
   isIframe: boolean;
   type?: 'direct' | 'iframe';
   fallbackUrl?: string;
+  embedBlocked?: boolean;
 }
 
 export function decodeHtmlEntities(value: string): string {
@@ -14,10 +15,16 @@ export function decodeHtmlEntities(value: string): string {
     .trim();
 }
 
+export function isDesustreamHost(url: string): boolean {
+  if (!url || /link\.desustream\.com/i.test(url)) return false;
+  return /^https?:\/\/(?:[^/]+\.)?desustream\.(?:net|info|me|com)\b/i.test(url);
+}
+
 /**
  * Resolves a raw stream or embed URL into a direct playable stream or embed URL.
- * Handles link.desustream.com redirects, Pixeldrain direct MP4, Filedon/Mega embeds,
- * and desustream wrapper unpacking, falling back safely to the raw embed URL.
+ * Handles link.desustream.com redirects, Pixeldrain direct MP4, Filedon/Mega/Desudrive embeds,
+ * and desustream wrapper unpacking, flagging blocked desustream embeds when server-side
+ * unpacking is rejected by upstream protection.
  */
 export async function resolveStreamSource(
   rawUrl: string,
@@ -29,7 +36,12 @@ export async function resolveStreamSource(
   }
 
   if (depth > 3) {
-    return { url: cleanRawUrl, isIframe: true, type: 'iframe' };
+    return {
+      url: cleanRawUrl,
+      isIframe: true,
+      type: 'iframe',
+      embedBlocked: isDesustreamHost(cleanRawUrl),
+    };
   }
 
   // 0. Unwrap link.desustream.com redirect links (used by Otakudesu 1080p download mirrors)
@@ -106,8 +118,48 @@ export async function resolveStreamSource(
     return { url: cleanRawUrl, isIframe: false, type: 'direct' };
   }
 
-  // 6. Unpack desustream.net (ondesuhd, ondesu, odstream, odcdn)
-  if (cleanRawUrl.includes('desustream.net') || cleanRawUrl.includes('desustream')) {
+  // 6. Unpack desudrive.com wrapper (e.g. yourupload embed)
+  if (cleanRawUrl.includes('desudrive.com')) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(cleanRawUrl, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          Referer: 'https://otakudesu.blog/',
+        },
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+
+      if (res.ok) {
+        const html = await res.text();
+        const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+        if (iframeMatch && iframeMatch[1]) {
+          return {
+            url: decodeHtmlEntities(iframeMatch[1]),
+            isIframe: true,
+            type: 'iframe',
+            fallbackUrl: cleanRawUrl,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to resolve desudrive URL:', err);
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    return {
+      url: cleanRawUrl,
+      isIframe: true,
+      type: 'iframe',
+    };
+  }
+
+  // 7. Unpack desustream.net (moedesu, ondesuhd, ondesu, odstream, odcdn)
+  if (isDesustreamHost(cleanRawUrl) || cleanRawUrl.includes('desustream')) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
 
@@ -159,7 +211,9 @@ export async function resolveStreamSource(
         }
 
         // Check for Playerjs / JS file declaration
-        const fileMatch = html.match(/(?:file|source|src):\s*["'](https?:\/\/[^"']+\.mp4[^"']*)["']/i);
+        const fileMatch = html.match(
+          /(?:file|source|src):\s*["'](https?:\/\/[^"']+\.mp4[^"']*)["']/i
+        );
         if (fileMatch && fileMatch[1]) {
           return {
             url: decodeHtmlEntities(fileMatch[1]),
@@ -170,7 +224,9 @@ export async function resolveStreamSource(
         }
 
         // Check for direct MP4/M3U8 URLs anywhere in player markup/scripts (e.g. odcdn)
-        const directMediaMatch = html.match(/https?:\/\/[^"'\s<>]+\.(?:mp4|m3u8)(?:\?[^"'\s<>]*)?/i);
+        const directMediaMatch = html.match(
+          /https?:\/\/[^"'\s<>]+\.(?:mp4|m3u8)(?:\?[^"'\s<>]*)?/i
+        );
         if (directMediaMatch && directMediaMatch[0]) {
           return {
             url: decodeHtmlEntities(directMediaMatch[0]),
@@ -190,6 +246,7 @@ export async function resolveStreamSource(
       url: cleanRawUrl,
       isIframe: true,
       type: 'iframe',
+      embedBlocked: isDesustreamHost(cleanRawUrl),
     };
   }
 

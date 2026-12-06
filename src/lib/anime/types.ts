@@ -77,6 +77,7 @@ export interface EpisodeDetail {
   defaultStreamingUrl: string;
   defaultIsIframe?: boolean;
   defaultFallbackUrl?: string;
+  defaultEmbedBlocked?: boolean;
   hasPrevEpisode: boolean;
   prevEpisodeId: string | null;
   hasNextEpisode: boolean;
@@ -88,6 +89,8 @@ export interface StreamSource {
   url: string;
   isIframe: boolean;
   serverId: string;
+  fallbackUrl?: string;
+  embedBlocked?: boolean;
 }
 
 export interface WatchProgressItem {

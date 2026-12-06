@@ -1,14 +1,17 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, RotateCcw, ChevronRight, Clock } from 'lucide-react';
+import { Play, RotateCcw, ChevronRight, Clock, ExternalLink } from 'lucide-react';
 import { formatDuration } from '@/lib/utils/time';
 import { useToast } from '@/components/ui/Toast';
 import { saveWatchProgress } from '@/lib/storage/historyStorage';
+import { isDesustreamHost } from '@/lib/anime/streamResolver';
 
 interface VideoPlayerProps {
   streamUrl: string;
   fallbackUrl?: string;
+  embedBlocked?: boolean;
+  onSwitchAlternativeServer?: () => void;
   isIframe?: boolean;
   mediaType?: 'anime' | 'movie';
   animeId: string;
@@ -24,6 +27,8 @@ interface VideoPlayerProps {
 export default function VideoPlayer({
   streamUrl,
   fallbackUrl,
+  embedBlocked = false,
+  onSwitchAlternativeServer,
   isIframe = true,
   mediaType,
   animeId,
@@ -47,6 +52,10 @@ export default function VideoPlayer({
 
   const activeIsIframe = isIframe || useFallbackIframe;
   const effectiveUrl = useFallbackIframe && fallbackUrl ? fallbackUrl : streamUrl;
+  const isBlockedEmbed =
+    Boolean(effectiveUrl) &&
+    activeIsIframe &&
+    (Boolean(embedBlocked) || isDesustreamHost(effectiveUrl));
 
   const resolvedMediaType: 'anime' | 'movie' =
     mediaType ||
@@ -178,7 +187,38 @@ export default function VideoPlayer({
         className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border border-white/[0.08]"
       >
         {effectiveUrl ? (
-          activeIsIframe ? (
+          isBlockedEmbed ? (
+            <div className="flex flex-col items-center justify-center h-full p-6 text-center space-y-4 bg-[#19191B]">
+              <div className="space-y-1 max-w-md">
+                <p className="text-sm sm:text-base font-medium text-[#EDEDEC]">
+                  Server ini memblokir pemutaran di dalam halaman
+                </p>
+                <p className="text-xs sm:text-sm text-[#A1A1A6]">
+                  Buka langsung di tab baru atau pindah ke server mirror lain
+                </p>
+              </div>
+              <div className="flex items-center justify-center gap-3 flex-wrap">
+                <a
+                  href={effectiveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#EDEDEC] hover:bg-white text-[#141415] text-xs font-medium transition-colors duration-150"
+                >
+                  <ExternalLink className="w-4 h-4" strokeWidth={1.5} />
+                  <span>Buka di tab baru</span>
+                </a>
+                {onSwitchAlternativeServer && (
+                  <button
+                    type="button"
+                    onClick={onSwitchAlternativeServer}
+                    className="inline-flex items-center h-10 px-4 rounded-lg bg-[#232325] hover:bg-[#2B2B2F] text-[#EDEDEC] text-xs font-medium border border-white/[0.08] transition-colors duration-150"
+                  >
+                    Pindah ke server lain
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : activeIsIframe ? (
             <iframe
               key={effectiveUrl}
               src={effectiveUrl}
