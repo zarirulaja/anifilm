@@ -246,6 +246,173 @@ function convertToEmbedUrl(url: string): string {
   return clean;
 }
 
+const QUALITY_ORDER = [
+  'Default',
+  'Oploverz',
+  '1080p Full HD',
+  '720p HD',
+  '480p SD',
+  '360p Low Data',
+];
+
+function getEmbedPriorityRank(title: string, serverId: string): number {
+  const combined = `${title || ''} ${serverId || ''}`.toLowerCase();
+  if (combined.includes('pdrain') || combined.includes('pixeldrain')) return 1;
+  if (combined.includes('oploverz') || combined.includes('upbolt')) return 2;
+  if (combined.includes('blogs') || combined.includes('blogger.com')) return 3;
+  if (combined.includes('filedon')) return 4;
+  if (combined.includes('vidhide')) return 5;
+  if (combined.includes('mega')) return 6;
+  if (
+    combined.includes('yourupload') ||
+    combined.includes('mp4load') ||
+    combined.includes('mp4upload')
+  ) {
+    return 7;
+  }
+  if (
+    /moedesu|ondesu|odstream|odcdn|otakustream|otakuplay|desudrive|desustream/.test(
+      combined
+    )
+  ) {
+    return 9;
+  }
+  return 8;
+}
+
+export function sortEmbedFriendlyServers(
+  servers: ServerOption[],
+  renumber: boolean = true
+): ServerOption[] {
+  const sorted = [...servers].sort(
+    (a, b) =>
+      getEmbedPriorityRank(a.title, a.serverId) -
+      getEmbedPriorityRank(b.title, b.serverId)
+  );
+
+  if (!renumber) return sorted;
+
+  return sorted.map((srv, idx) => {
+    const match = srv.title.match(/^Server\s+\d+\s*\((.+)\)$/i);
+    if (match && match[1]) {
+      return { ...srv, title: `Server ${idx + 1} (${match[1]})` };
+    }
+    return srv;
+  });
+}
+
+function getStreamableHostKey(title: string, url: string): string | null {
+  const t = (title || '').toLowerCase();
+  const u = (url || '').toLowerCase();
+  if (t.includes('pdrain') || t.includes('pixeldrain') || u.includes('pixeldrain')) {
+    return 'pdrain';
+  }
+  if (t.includes('filedon') || u.includes('filedon')) return 'filedon';
+  if (t.includes('mega') || u.includes('mega.nz')) return 'mega';
+  return null;
+}
+
+function mapMp4ResolutionLabel(qTitle: string): string | null {
+  if (/1080p/i.test(qTitle)) return '1080p Full HD';
+  if (/720p/i.test(qTitle)) return '720p HD';
+  if (/480p/i.test(qTitle)) return '480p SD';
+  return null;
+}
+
+function extractStreamableMp4Mirrors(
+  downloadField: any,
+  qualityMap: Map<string, { quality: string; servers: ServerOption[] }>,
+  labelPrefix?: string
+) {
+  if (!downloadField) return;
+
+  const addCandidate = (qLabel: string, srvTitle: string, srvUrl: string, hostKey: string) => {
+    const group = qualityMap.get(qLabel) || { quality: qLabel, servers: [] };
+    if (group.servers.some((s) => s.serverId === srvUrl)) return;
+
+    // Avoid duplicating the same host in the same quality row (e.g. filedon/mega),
+    // while always allowing Pdrain (direct ad-free MP4) if not yet present in this row.
+    const hostExists = group.servers.some(
+      (s) => getStreamableHostKey(s.title, s.serverId) === hostKey
+    );
+    if (hostExists) return;
+
+    const cleanHostLabel =
+      hostKey === 'pdrain'
+        ? 'Pdrain'
+        : hostKey === 'filedon'
+        ? 'Filedon'
+        : hostKey === 'mega'
+        ? 'Mega'
+        : srvTitle || 'MP4';
+
+    const title = labelPrefix
+      ? `${labelPrefix} (${cleanHostLabel})`
+      : `Server ${group.servers.length + 1} (${srvTitle || cleanHostLabel})`;
+
+    group.servers.push({ title, serverId: srvUrl });
+    qualityMap.set(qLabel, group);
+  };
+
+  if (Array.isArray(downloadField?.qualityList)) {
+    // Otakudesu style: d.download = { qualityList: [{ title: "Mp4 720p", urlList: [...] }] }
+    downloadField.qualityList.forEach((qGroup: any) => {
+      const qTitle = String(qGroup?.title || '');
+      if (!/mp4/i.test(qTitle) || /mkv/i.test(qTitle)) return;
+      const qLabel = mapMp4ResolutionLabel(qTitle);
+      if (!qLabel) return;
+
+      (qGroup?.urlList || []).forEach((srv: any) => {
+        const srvUrl = convertToEmbedUrl(srv?.url || '');
+        const srvTitle = String(srv?.title || '').trim();
+        const hostKey = getStreamableHostKey(srvTitle, srvUrl);
+        if (srvUrl && hostKey) {
+          addCandidate(qLabel, srvTitle, srvUrl, hostKey);
+        }
+      });
+    });
+  } else if (Array.isArray(downloadField)) {
+    // Oploverz style: d.download = [{ title: "mp4", qualityList: [{ title: "720p", urlList: [...] }] }]
+    downloadField.forEach((downloadGroup: any) => {
+      const fmt = String(downloadGroup?.title || '');
+      if (!/mp4/i.test(fmt) || /mkv/i.test(fmt)) return;
+      (downloadGroup?.qualityList || []).forEach((qGroup: any) => {
+        const qLabel = mapMp4ResolutionLabel(String(qGroup?.title || ''));
+        if (!qLabel) return;
+        (qGroup?.urlList || []).forEach((srv: any) => {
+          const srvUrl = convertToEmbedUrl(srv?.url || '');
+          const srvTitle = String(srv?.title || '').trim();
+          const hostKey = getStreamableHostKey(srvTitle, srvUrl);
+          if (srvUrl && hostKey) {
+            addCandidate(qLabel, srvTitle, srvUrl, hostKey);
+          }
+        });
+      });
+    });
+  }
+}
+
+function sortQualityGroups(
+  qualityMap: Map<string, { quality: string; servers: ServerOption[] }>
+): QualityGroup[] {
+  return Array.from(qualityMap.values())
+    .map((group) => ({
+      ...group,
+      servers:
+        group.quality === 'Default'
+          ? group.servers
+          : sortEmbedFriendlyServers(group.servers, true),
+    }))
+    .sort((a, b) => {
+      const idxA = QUALITY_ORDER.indexOf(a.quality);
+      const idxB = QUALITY_ORDER.indexOf(b.quality);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      return a.quality.localeCompare(b.quality);
+    });
+}
+
 export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDetail {
   const d = raw?.data?.details || raw?.data || {};
   const rawDefaultStream = d?.defaultStreamingUrl || d?.streamingUrl || d?.url || '';
@@ -290,7 +457,7 @@ export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDeta
     });
   }
 
-  // 2. Process d.download (Oploverz style)
+  // 2. Process d.download (Oploverz style fallback when no serverContainer)
   if (Array.isArray(d?.download) && d.download.length > 0 && qualityMap.size === 0) {
     d.download.forEach((downloadGroup: any) => {
       const formatTitle = (downloadGroup?.title || '').toUpperCase();
@@ -322,81 +489,8 @@ export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDeta
     });
   }
 
-  // 2.5 Extract streamable Mp4 1080p mirrors (Pdrain, Filedon, Mega) from download links
-  const streamable1080pHostRank = (title: string, url: string): number | null => {
-    const t = (title || '').toLowerCase();
-    const u = (url || '').toLowerCase();
-    if (t.includes('pdrain') || t.includes('pixeldrain') || u.includes('pixeldrain')) return 1;
-    if (t.includes('filedon') || u.includes('filedon')) return 2;
-    if (t.includes('mega') || u.includes('mega.nz')) return 3;
-    return null;
-  };
-
-  const rawMp41080Urls: { title: string; url: string; rank: number }[] = [];
-  if (Array.isArray(d?.download?.qualityList)) {
-    // Otakudesu style: d.download = { qualityList: [{ title: "Mp4 1080p", urlList: [...] }] }
-    d.download.qualityList.forEach((qGroup: any) => {
-      const qTitle = String(qGroup?.title || '');
-      if (/mp4/i.test(qTitle) && /1080p/i.test(qTitle) && !/mkv/i.test(qTitle)) {
-        (qGroup?.urlList || []).forEach((srv: any) => {
-          const srvUrl = convertToEmbedUrl(srv?.url || '');
-          const srvTitle = String(srv?.title || '').trim();
-          const rank = streamable1080pHostRank(srvTitle, srvUrl);
-          if (srvUrl && rank !== null) {
-            rawMp4108UrlsOrPush(rawMp41080Urls, srvTitle, srvUrl, rank);
-          }
-        });
-      }
-    });
-  } else if (Array.isArray(d?.download)) {
-    // Oploverz style: d.download = [{ title: "mp4", qualityList: [{ title: "1080p", urlList: [...] }] }]
-    d.download.forEach((downloadGroup: any) => {
-      const fmt = String(downloadGroup?.title || '');
-      if (!/mp4/i.test(fmt) || /mkv/i.test(fmt)) return;
-      (downloadGroup?.qualityList || []).forEach((qGroup: any) => {
-        const qTitle = String(qGroup?.title || '');
-        if (!/1080p/i.test(qTitle)) return;
-        (qGroup?.urlList || []).forEach((srv: any) => {
-          const srvUrl = convertToEmbedUrl(srv?.url || '');
-          const srvTitle = String(srv?.title || '').trim();
-          const rank = streamable1080pHostRank(srvTitle, srvUrl);
-          if (srvUrl && rank !== null) {
-            rawMp4108UrlsOrPush(rawMp41080Urls, srvTitle, srvUrl, rank);
-          }
-        });
-      });
-    });
-  }
-
-  function rawMp4108UrlsOrPush(
-    list: { title: string; url: string; rank: number }[],
-    title: string,
-    url: string,
-    rank: number
-  ) {
-    if (!list.some((item) => item.url === url)) {
-      list.push({ title, url, rank });
-    }
-  }
-
-  if (rawMp41080Urls.length > 0) {
-    rawMp41080Urls.sort((a, b) => a.rank - b.rank);
-    const existing1080 = qualityMap.get('1080p Full HD') || {
-      quality: '1080p Full HD',
-      servers: [],
-    };
-    rawMp41080Urls.forEach((item) => {
-      if (!existing1080.servers.some((s) => s.serverId === item.url)) {
-        existing1080.servers.push({
-          title: `Server ${existing1080.servers.length + 1} (${item.title || '1080p'})`,
-          serverId: item.url,
-        });
-      }
-    });
-    if (existing1080.servers.length > 0) {
-      qualityMap.set('1080p Full HD', existing1080);
-    }
-  }
+  // 2.5 Extract streamable Mp4 mirrors (1080p, 720p, 480p — Pdrain, Filedon, Mega)
+  extractStreamableMp4Mirrors(d?.download, qualityMap);
 
   // Place defaultStream once in a dedicated Default row (never inject into fake resolutions)
   if (defaultStream) {
@@ -406,17 +500,7 @@ export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDeta
     });
   }
 
-  // Sort qualities: Default first, then descending 1080p -> 720p -> 480p -> 360p
-  const qualityOrder = ['Default', '1080p Full HD', '720p HD', '480p SD', '360p Low Data'];
-  const qualities: QualityGroup[] = Array.from(qualityMap.values()).sort((a, b) => {
-    const idxA = qualityOrder.indexOf(a.quality);
-    const idxB = qualityOrder.indexOf(b.quality);
-    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-    if (idxA !== -1) return -1;
-    if (idxB !== -1) return 1;
-    return a.quality.localeCompare(b.quality);
-  });
-
+  const qualities = sortQualityGroups(qualityMap);
 
   return {
     id: epIdParam,
@@ -429,6 +513,40 @@ export function normalizeEpisodeDetail(raw: any, epIdParam: string): EpisodeDeta
     hasNextEpisode: Boolean(d?.hasNextEpisode || d?.nextEpisode),
     nextEpisodeId: d?.nextEpisode?.episodeId || d?.nextEpisode?.slug || null,
     qualities,
+  };
+}
+
+export function mergeOploverzIntoEpisode(
+  ep: EpisodeDetail,
+  oploverzDetails: any
+): EpisodeDetail {
+  if (!oploverzDetails) return ep;
+
+  const qualityMap = new Map<string, { quality: string; servers: ServerOption[] }>();
+  ep.qualities.forEach((q) => {
+    qualityMap.set(q.quality, { quality: q.quality, servers: [...q.servers] });
+  });
+
+  const opStream = convertToEmbedUrl(oploverzDetails?.streamingUrl || '');
+  if (opStream && !/desustream\.(?:net|info|me|com)/i.test(opStream)) {
+    const existingOp = qualityMap.get('Oploverz') || {
+      quality: 'Oploverz',
+      servers: [],
+    };
+    if (!existingOp.servers.some((s) => s.serverId === opStream)) {
+      existingOp.servers.push({
+        title: 'Server 1 (Oploverz)',
+        serverId: opStream,
+      });
+    }
+    qualityMap.set('Oploverz', existingOp);
+  }
+
+  extractStreamableMp4Mirrors(oploverzDetails?.download, qualityMap, 'Oploverz');
+
+  return {
+    ...ep,
+    qualities: sortQualityGroups(qualityMap),
   };
 }
 

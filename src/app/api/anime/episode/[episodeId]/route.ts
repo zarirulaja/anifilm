@@ -1,22 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchWajikEpisodeDetail, fetchWajikServerStream } from '@/lib/anime/wajik';
-import { normalizeEpisodeDetail, normalizeServerStream } from '@/lib/anime/adapter';
+import {
+  fetchOploverzEpisodeMatch,
+  fetchWajikEpisodeDetail,
+  fetchWajikServerStream,
+} from '@/lib/anime/wajik';
+import {
+  mergeOploverzIntoEpisode,
+  normalizeEpisodeDetail,
+  normalizeServerStream,
+} from '@/lib/anime/adapter';
 import { resolveStreamSource } from '@/lib/anime/streamResolver';
 import { ServerOption } from '@/lib/anime/types';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const QUALITY_PROBE_ORDER = ['720p HD', '480p SD', '360p Low Data', '1080p Full HD'];
+const QUALITY_PROBE_ORDER = [
+  'Oploverz',
+  '720p HD',
+  '480p SD',
+  '360p Low Data',
+  '1080p Full HD',
+];
+
 const HOST_PREFERENCE = [
+  'pdrain',
+  'oploverz',
   'blogs',
   'filedon',
   'vidhide',
-  'pdrain',
   'mega',
-  'mp4load',
   'yourupload',
+  'mp4load',
 ];
+
+const BLOCKED_MIRROR_REGEX =
+  /moedesu|ondesu|odstream|odcdn|otakustream|otakuplay|desudrive/i;
 
 function getMirrorPriority(title: string): number {
   const lower = (title || '').toLowerCase();
@@ -38,29 +57,49 @@ export async function GET(
     }
 
     const raw = await fetchWajikEpisodeDetail(episodeId);
-    const normalized = normalizeEpisodeDetail(raw, episodeId);
+    let normalized = normalizeEpisodeDetail(raw, episodeId);
+
+    const [defaultRes, oploverzRes] = await Promise.allSettled([
+      normalized.defaultStreamingUrl
+        ? resolveStreamSource(normalized.defaultStreamingUrl)
+        : Promise.resolve(null),
+      fetchOploverzEpisodeMatch(normalized.title, episodeId),
+    ]);
+
+    if (oploverzRes.status === 'fulfilled' && oploverzRes.value) {
+      normalized = mergeOploverzIntoEpisode(normalized, oploverzRes.value);
+    }
 
     if (normalized.defaultStreamingUrl) {
-      const resolvedDefault = await resolveStreamSource(normalized.defaultStreamingUrl);
+      const resolvedDefault =
+        defaultRes.status === 'fulfilled' && defaultRes.value
+          ? defaultRes.value
+          : {
+              url: normalized.defaultStreamingUrl,
+              isIframe: true,
+              embedBlocked: false,
+              fallbackUrl: undefined,
+            };
+
       let finalUrl = resolvedDefault.url || normalized.defaultStreamingUrl;
       let finalIsIframe = resolvedDefault.isIframe;
       let finalFallbackUrl = resolvedDefault.fallbackUrl;
       let finalEmbedBlocked = Boolean(resolvedDefault.embedBlocked);
 
-      // Smart Auto-Fallback: if desustream default refuses embedding (e.g. Cloudflare 403 on Vercel),
-      // probe up to 3 embed-friendly mirrors so the user sees a working video immediately.
+      // Smart Auto-Fallback: if desustream default refuses embedding,
+      // pick the highest-priority embed-friendly mirror (including Pdrain & Oploverz).
       if (finalEmbedBlocked) {
         const candidates: ServerOption[] = [];
         for (const qName of QUALITY_PROBE_ORDER) {
           const group = normalized.qualities.find((q) => q.quality === qName);
           if (!group) continue;
           const filtered = group.servers
-            .filter((s) => !/moedesu|ondesu|odstream|odcdn/i.test(s.title))
+            .filter((s) => !BLOCKED_MIRROR_REGEX.test(s.title))
             .sort((a, b) => getMirrorPriority(a.title) - getMirrorPriority(b.title));
           candidates.push(...filtered);
         }
 
-        for (const cand of candidates.slice(0, 3)) {
+        for (const cand of candidates.slice(0, 4)) {
           try {
             const candRawUrl =
               cand.serverId.startsWith('http://') || cand.serverId.startsWith('https://')

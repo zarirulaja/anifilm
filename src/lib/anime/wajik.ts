@@ -586,3 +586,127 @@ export async function fetchWajikGenreAnime(genreId: string, page: number = 1) {
     return await fetchWajikOngoing(page);
   }
 }
+
+async function oploverzFetchWithSignal(endpoint: string, signal: AbortSignal): Promise<any> {
+  const url = `${WAJIK_API_URL}${endpoint}`;
+  const res = await fetch(url, {
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    },
+    cache: 'no-store',
+    signal,
+  });
+  if (!res.ok) throw new Error(`Oploverz API ${res.status}`);
+  return res.json();
+}
+
+function extractSeasonNumber(text: string): string | null {
+  const m = text.match(/(?:[-_\s]s(\d+)|[-_\s]season[-_\s](\d+)|\bseason\s*(\d+)|\b(\d+)(?:nd|rd|th)\s+season)/i);
+  return m ? (m[1] || m[2] || m[3] || m[4]) : null;
+}
+
+function tokenizeAnimeTitle(text: string): string[] {
+  const stopWords = new Set(['sub', 'indo', 'subtitle', 'indonesia', 'the', 'tv', 'episode']);
+  return (text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 1 && !stopWords.has(w));
+}
+
+export async function fetchOploverzEpisodeMatch(
+  episodeTitle: string,
+  episodeId: string
+): Promise<any | null> {
+  const epTitleMatch = (episodeTitle || '').match(/episode\s+(\d+)/i);
+  const epIdMatch = (episodeId || '').match(/(?:ep|episode)[-_]?(\d+)/i);
+  const epNum = epTitleMatch
+    ? parseInt(epTitleMatch[1], 10)
+    : epIdMatch
+    ? parseInt(epIdMatch[1], 10)
+    : null;
+
+  if (epNum === null || !Number.isFinite(epNum)) return null;
+
+  let animeQuery = (episodeTitle || '')
+    .replace(/\s+Episode\s+\d+.*$/i, '')
+    .replace(/\s+Subtitle\s+Indonesia.*$/i, '')
+    .replace(/\s+Sub\s+Indo.*$/i, '')
+    .trim();
+
+  if (!animeQuery || /^episode\s*\d*$/i.test(animeQuery)) {
+    const cleanSlug = cleanAnimeSlug(episodeId);
+    const expanded = ABBREVIATIONS[cleanSlug.toLowerCase()] || cleanSlug;
+    animeQuery = expanded.replace(/-/g, ' ').trim();
+  }
+
+  if (!animeQuery || animeQuery.length < 2) return null;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+  try {
+    const searchRes = await oploverzFetchWithSignal(
+      `/oploverz/search?q=${encodeURIComponent(animeQuery)}`,
+      controller.signal
+    );
+    const list: any[] = searchRes?.data?.animeList || [];
+    if (!Array.isArray(list) || list.length === 0) return null;
+
+    const queryTokens = tokenizeAnimeTitle(animeQuery);
+    const querySeason = extractSeasonNumber(animeQuery);
+
+    const verified = list.filter((item) => {
+      const candidateTitle = String(item?.title || '');
+      const candidateSeason = extractSeasonNumber(candidateTitle);
+      if (querySeason && candidateSeason !== querySeason) return false;
+      if (!querySeason && candidateSeason && candidateSeason !== '1') return false;
+
+      if (queryTokens.length === 0) return false;
+      const candTokenSet = new Set(tokenizeAnimeTitle(candidateTitle));
+      const matchedCount = queryTokens.filter((t) => candTokenSet.has(t)).length;
+      return matchedCount / queryTokens.length >= 0.6;
+    });
+
+    if (verified.length === 0) return null;
+
+    const { candidateSlugs } = generateCandidateQueries(cleanAnimeSlug(episodeId));
+    const best = findBestAnimeMatch(verified, candidateSlugs, episodeId) || verified[0];
+    const targetSlug =
+      best?.slug ||
+      (typeof best?.href === 'string'
+        ? best.href.replace(/\/$/, '').split('/').pop()
+        : '');
+
+    if (!targetSlug) return null;
+
+    const detailRes = await oploverzFetchWithSignal(
+      `/oploverz/anime/${encodeURIComponent(targetSlug)}`,
+      controller.signal
+    );
+    const epList: any[] = detailRes?.data?.details?.episodeList || [];
+    if (!Array.isArray(epList) || epList.length === 0) return null;
+
+    const matchedEp = epList.find((ep) => {
+      const numStr = String(ep?.episode || ep?.title || '').match(/(\d+)/);
+      return numStr && parseInt(numStr[1], 10) === epNum;
+    });
+    if (!matchedEp?.href) return null;
+
+    const epSlug = matchedEp.href.replace(/\/$/, '').split('/').pop();
+    if (!epSlug) return null;
+
+    const epRes = await oploverzFetchWithSignal(
+      `/oploverz/episode/${encodeURIComponent(epSlug)}`,
+      controller.signal
+    );
+    return epRes?.data?.details || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}

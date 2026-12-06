@@ -141,14 +141,14 @@ export default function WatchPage({
 
   const alternativeCandidate = useMemo(() => {
     if (!episode?.qualities) return null;
-    const order = ['720p HD', '480p SD', '360p Low Data', '1080p Full HD'];
+    const order = ['Oploverz', '720p HD', '480p SD', '360p Low Data', '1080p Full HD'];
     for (const qName of order) {
       const group = episode.qualities.find((q) => q.quality === qName);
       if (!group) continue;
       const candidate = group.servers.find(
         (srv) =>
           srv.serverId !== selectedServerId &&
-          !/moedesu|ondesu|odstream|odcdn/i.test(srv.title)
+          !/moedesu|ondesu|odstream|odcdn|otakustream|otakuplay|desudrive/i.test(srv.title)
       );
       if (candidate) {
         return { server: candidate, quality: group.quality };
